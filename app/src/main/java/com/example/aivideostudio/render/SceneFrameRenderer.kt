@@ -123,7 +123,8 @@ class SceneFrameRenderer(
                 visualParameters.colorPaletteKey,
                 scene.orderIndex,
                 scene.seed,
-                beat
+                beat,
+                BackdropMotif.from(scene.prompt)
             )
         }
 

@@ -35,24 +35,7 @@ class ScenePromptBuilder(
     fun build(scenes: List<SceneInput>, maxImages: Int = 14): List<String> {
         if (scenes.isEmpty()) return emptyList()
 
-        val runsPerLabel = HashMap<String, Int>()
-        var previousLabel: String? = null
-        val occurrences = scenes.map { scene ->
-            if (scene.label != previousLabel) {
-                runsPerLabel[scene.label] = (runsPerLabel[scene.label] ?: 0) + 1
-                previousLabel = scene.label
-            }
-            (runsPerLabel[scene.label] ?: 1) - 1
-        }
-
-        val actions = scenes.mapIndexed { index, scene ->
-            if (scene.prompt.isNotBlank() && !scene.prompt.contains(AUTO_PROMPT_MARKER)) {
-                // Vom Nutzer selbst geschriebener Szenen-Prompt
-                clip(scene.prompt, 400)
-            } else {
-                sectionText(scene.label, occurrences[index], runsPerLabel[scene.label] ?: 1)
-            }
-        }
+        val actions = actions(scenes)
 
         val seen = HashMap<String, Int>()
         val withShots = actions.map { action ->
@@ -67,6 +50,28 @@ class ScenePromptBuilder(
         if (distinct.size <= maxImages) return plain
 
         return plain.map { distinct[distinct.indexOf(it) * maxImages / distinct.size * distinct.size / maxImages] }
+    }
+
+    /** Der zur Szene gehörende Teil der Beschreibung, ohne Figur und Stil. */
+    fun actions(scenes: List<SceneInput>): List<String> {
+        val runsPerLabel = HashMap<String, Int>()
+        var previousLabel: String? = null
+        val occurrences = scenes.map { scene ->
+            if (scene.label != previousLabel) {
+                runsPerLabel[scene.label] = (runsPerLabel[scene.label] ?: 0) + 1
+                previousLabel = scene.label
+            }
+            (runsPerLabel[scene.label] ?: 1) - 1
+        }
+
+        return scenes.mapIndexed { index, scene ->
+            if (scene.prompt.isNotBlank() && !scene.prompt.contains(AUTO_PROMPT_MARKER)) {
+                // Vom Nutzer selbst geschriebener Szenen-Prompt
+                clip(scene.prompt, 400)
+            } else {
+                sectionText(scene.label, occurrences[index], runsPerLabel[scene.label] ?: 1)
+            }
+        }
     }
 
     private fun compose(action: String, shot: String): String {

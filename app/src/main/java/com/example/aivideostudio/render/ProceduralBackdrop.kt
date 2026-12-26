@@ -23,8 +23,8 @@ data class BeatState(
 )
 
 /**
- * Prozeduraler Hintergrund für Szenen ohne Bild. Drei Motive wechseln sich
- * pro Szene ab: Berglandschaft, Tunnel und Bühnenlicht.
+ * Prozeduraler Hintergrund für Szenen ohne Bild. Das Motiv richtet sich nach dem
+ * Szenentext; ohne passendes Wort wechseln Berge, Tunnel und Bühnenlicht.
  */
 class ProceduralBackdrop(
     private val width: Int,
@@ -37,13 +37,27 @@ class ProceduralBackdrop(
     private val h = height.toFloat()
     private val unit = minOf(width, height) / 100f
 
-    fun draw(canvas: Canvas, paletteKey: String, sceneIndex: Int, seed: Long, beat: BeatState) {
+    fun draw(
+        canvas: Canvas,
+        paletteKey: String,
+        sceneIndex: Int,
+        seed: Long,
+        beat: BeatState,
+        motif: BackdropMotif?
+    ) {
         val hue = baseHue(paletteKey) + (sceneIndex % 4) * 14f
         drawSky(canvas, hue, beat)
-        when (sceneIndex % 3) {
-            0 -> drawLandscape(canvas, hue, seed, beat)
-            1 -> drawTunnel(canvas, hue, beat)
-            else -> drawStage(canvas, hue, beat)
+        when (motif) {
+            BackdropMotif.MOUNTAINS -> drawLandscape(canvas, hue, seed, beat)
+            BackdropMotif.FOREST -> drawForest(canvas, hue, seed, beat)
+            BackdropMotif.FORTRESS -> drawFortress(canvas, hue, seed, beat)
+            BackdropMotif.COAST -> drawCoast(canvas, hue, beat)
+            BackdropMotif.SHIELDWALL -> drawShieldwall(canvas, hue, seed, beat)
+            null -> when (sceneIndex % 3) {
+                0 -> drawLandscape(canvas, hue, seed, beat)
+                1 -> drawTunnel(canvas, hue, beat)
+                else -> drawStage(canvas, hue, beat)
+            }
         }
         drawEqualizer(canvas, hue, beat)
     }
@@ -146,6 +160,150 @@ class ProceduralBackdrop(
             stroke.color = hsv(hue - 20f, 0.6f, 1f, (40 + 130 * beat.beatPulse).toInt() / (3 - layer))
             stroke.strokeWidth = unit * 0.35f
             canvas.drawPath(path, stroke)
+        }
+    }
+
+    private fun drawMoon(canvas: Canvas, hue: Float, beat: BeatState) {
+        val x = w * 0.72f
+        val y = h * 0.24f
+        val radius = unit * (8f + beat.beatPulse)
+        glow(canvas, x, y, radius * 4f, hsv(hue, 0.35f, 1f, (100 + 90 * beat.beatPulse).toInt()))
+        fill.color = hsv(hue, 0.12f, 0.95f)
+        canvas.drawCircle(x, y, radius, fill)
+    }
+
+    private fun drawForest(canvas: Canvas, hue: Float, seed: Long, beat: BeatState) {
+        drawMoon(canvas, hue, beat)
+        // Drei Reihen Tannen, die vorderen sind dunkler und ziehen schneller vorbei.
+        for (layer in 0 until 3) {
+            val random = Random(seed + 20 + layer)
+            val count = 16 - layer * 3
+            val step = w * 1.2f / count
+            val scroll = beat.time * unit * (1f + layer * 2.5f)
+            val ground = h * (0.72f + layer * 0.12f)
+            fill.color = hsv(hue - 15f, 0.55f, 0.20f - layer * 0.07f)
+            for (i in 0 until count) {
+                val treeHeight = h * (0.20f + layer * 0.09f) * (0.7f + random.nextFloat() * 0.6f)
+                val x = Math.floorMod((i * step - scroll).toInt(), (w * 1.2f).toInt()) - w * 0.1f
+                drawPine(canvas, x, ground, treeHeight)
+            }
+            canvas.drawRect(0f, ground - unit, w, h, fill)
+            glow(canvas, w / 2f, ground, w * 0.45f, hsv(hue, 0.15f, 0.8f, 30))
+        }
+    }
+
+    private fun drawPine(canvas: Canvas, x: Float, ground: Float, treeHeight: Float) {
+        for (tier in 0 until 4) {
+            val bottom = ground - treeHeight * tier * 0.2f
+            val halfWidth = treeHeight * (0.24f - tier * 0.045f)
+            path.reset()
+            path.moveTo(x - halfWidth, bottom)
+            path.lineTo(x, bottom - treeHeight * 0.4f)
+            path.lineTo(x + halfWidth, bottom)
+            path.close()
+            canvas.drawPath(path, fill)
+        }
+    }
+
+    private fun drawFortress(canvas: Canvas, hue: Float, seed: Long, beat: BeatState) {
+        drawMoon(canvas, hue, beat)
+        val base = h * 0.82f
+        val cx = w / 2f
+        glow(canvas, cx, base, w * (0.35f + 0.08f * beat.beatPulse), Color.argb(170, 255, 110, 30))
+        val random = Random(seed + 40)
+        val post = w / 36f
+        fill.color = hsv(25f, 0.45f, 0.09f)
+        for (i in 0 until 36) {
+            val x = i * post
+            if (x + post > w * 0.40f && x < w * 0.60f) continue
+            val top = h * (0.50f + random.nextFloat() * 0.04f)
+            path.reset()
+            path.moveTo(x, base)
+            path.lineTo(x, top)
+            path.lineTo(x + post * 0.45f, top - post)
+            path.lineTo(x + post * 0.9f, top)
+            path.lineTo(x + post * 0.9f, base)
+            path.close()
+            canvas.drawPath(path, fill)
+        }
+        for (side in floatArrayOf(w * 0.34f, w * 0.60f)) {
+            canvas.drawRect(side, h * 0.32f, side + w * 0.06f, base, fill)
+            path.reset()
+            path.moveTo(side - w * 0.015f, h * 0.32f)
+            path.lineTo(side + w * 0.03f, h * 0.22f)
+            path.lineTo(side + w * 0.075f, h * 0.32f)
+            path.close()
+            canvas.drawPath(path, fill)
+            drawFlame(canvas, side + w * 0.03f, h * 0.48f, unit * 4f, beat)
+        }
+        canvas.drawRect(w * 0.40f, h * 0.44f, w * 0.60f, h * 0.48f, fill)
+        canvas.drawRect(0f, base, w, h, fill)
+    }
+
+    private fun drawCoast(canvas: Canvas, hue: Float, beat: BeatState) {
+        drawMoon(canvas, hue, beat)
+        for (layer in 0 until 5) {
+            val base = h * (0.58f + layer * 0.09f)
+            val amplitude = unit * (1.5f + layer * 1.2f) * (1f + beat.level)
+            path.reset()
+            path.moveTo(0f, h)
+            for (i in 0..48) {
+                val x = w * i / 48f
+                val y = base + sin(i * 0.45f + beat.time * (1.2f + layer * 0.4f) + layer) * amplitude
+                path.lineTo(x, y)
+            }
+            path.lineTo(w, h)
+            path.close()
+            fill.color = hsv(hue + 5f, 0.6f, 0.26f - layer * 0.045f)
+            canvas.drawPath(path, fill)
+            stroke.color = Color.argb(70 + layer * 20, 215, 230, 245)
+            stroke.strokeWidth = unit * 0.3f
+            canvas.drawPath(path, stroke)
+        }
+    }
+
+    private fun drawShieldwall(canvas: Canvas, hue: Float, seed: Long, beat: BeatState) {
+        drawLandscape(canvas, hue, seed, beat)
+        val random = Random(seed + 60)
+        for (row in 0 until 2) {
+            val count = 11 - row * 2
+            val radius = w / count * 0.48f
+            val y = h * (0.80f + row * 0.13f) - unit * 1.5f * beat.beatPulse
+            for (i in 0 until count) {
+                val x = w * (i + 0.5f) / count
+                // Speer und Helm hinter jedem Schild
+                stroke.color = hsv(hue, 0.3f, 0.35f)
+                stroke.strokeWidth = unit * 0.5f
+                canvas.drawLine(x + radius * 0.6f, y, x + radius * 0.8f, y - radius * 2.6f, stroke)
+                fill.color = hsv(hue, 0.35f, 0.10f)
+                canvas.drawCircle(x, y - radius * 1.05f, radius * 0.42f, fill)
+                fill.color = hsv(if (random.nextBoolean()) 2f else 215f, 0.6f, 0.22f + row * 0.05f)
+                canvas.drawCircle(x, y, radius, fill)
+                stroke.color = hsv(30f, 0.25f, 0.45f)
+                canvas.drawCircle(x, y, radius, stroke)
+                fill.color = hsv(30f, 0.1f, 0.55f)
+                canvas.drawCircle(x, y, radius * 0.22f, fill)
+            }
+        }
+        for (x in floatArrayOf(w * 0.08f, w * 0.92f)) {
+            stroke.color = hsv(25f, 0.4f, 0.2f)
+            stroke.strokeWidth = unit
+            canvas.drawLine(x, h, x, h * 0.52f, stroke)
+            drawFlame(canvas, x, h * 0.52f, unit * 5f, beat)
+        }
+    }
+
+    private fun drawFlame(canvas: Canvas, x: Float, y: Float, size: Float, beat: BeatState) {
+        val flicker = 1f + 0.18f * sin(beat.time * 13f + x) + 0.3f * beat.beatPulse
+        glow(canvas, x, y - size, size * 4f * flicker, Color.argb(150, 255, 120, 30))
+        for ((scale, color) in listOf(1f to Color.rgb(235, 90, 20), 0.55f to Color.rgb(255, 200, 70))) {
+            path.reset()
+            path.moveTo(x - size * scale * 0.6f, y)
+            path.quadTo(x - size * scale * 0.7f, y - size * scale, x, y - size * 2.4f * scale * flicker)
+            path.quadTo(x + size * scale * 0.7f, y - size * scale, x + size * scale * 0.6f, y)
+            path.close()
+            fill.color = color
+            canvas.drawPath(path, fill)
         }
     }
 

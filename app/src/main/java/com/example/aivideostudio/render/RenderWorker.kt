@@ -161,6 +161,18 @@ class RenderWorker(
                     )
             }
 
+            // Offline wählt das Motiv nach dem Textabschnitt der Szene, nicht nach dem ganzen Prompt.
+            val sectionTexts =
+                if (renderMode == RenderMode.OFFLINE) {
+                    val sorted = sceneEntities.sortedBy { it.orderIndex }
+                    val actions =
+                        ScenePromptBuilder(project.visualPrompt, "", "")
+                            .actions(sorted.map { ScenePromptBuilder.SceneInput(it.label, it.prompt) })
+                    sorted.map { it.id }.zip(actions).toMap()
+                } else {
+                    emptyMap()
+                }
+
             val generatedScenes =
                 sceneEntities
                     .map { entity ->
@@ -175,7 +187,7 @@ class RenderWorker(
                             endTimeSeconds =
                                 entity.endTimeSeconds,
                             prompt =
-                                entity.prompt,
+                                sectionTexts[entity.id] ?: entity.prompt,
                             cameraMovement =
                                 entity.cameraMovement,
                             transitionType =
