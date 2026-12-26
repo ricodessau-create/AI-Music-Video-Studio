@@ -116,7 +116,8 @@ class SceneFrameRenderer(
                 parallaxEngine,
                 performanceState,
                 backgroundKey
-            ) else {
+            )
+        } else {
             backdrop.draw(
                 canvas,
                 visualParameters.colorPaletteKey,
