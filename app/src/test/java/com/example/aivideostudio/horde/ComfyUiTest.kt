@@ -67,5 +67,7 @@ class ComfyUiTest {
         assertEquals("Bearer abc", ComfyUiAuth.header(" abc "))
         assertEquals("Basic dmFzdGFpOmdlaGVpbQ==", ComfyUiAuth.header("vastai:geheim"))
         assertEquals(null, ComfyUiAuth.header("  "))
+        assertEquals("Bearer abcdef", ComfyUiAuth.header("abc\ndef\n"))
+        assertEquals("Basic dmFzdGFpOmdlaGVpbQ==", ComfyUiAuth.header("vastai:ge\nheim\n"))
     }
 }
