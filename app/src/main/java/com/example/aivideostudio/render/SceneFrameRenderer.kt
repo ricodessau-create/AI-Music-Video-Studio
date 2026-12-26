@@ -26,6 +26,7 @@ class SceneFrameRenderer(
         HashMap<String, Bitmap>()
 
     private var frameIndex = 0
+    private val backdrop = ProceduralBackdrop(outputWidth, outputHeight)
     private var smoothedAmplitude = 0f
 
     fun registerBitmap(
@@ -69,7 +70,8 @@ class SceneFrameRenderer(
         particleSnapshots: Map<ParticleType, List<Particle>>,
         audioAmplitude: Float,
         backgroundKey: String?,
-        aiFrameOverride: Bitmap? = null
+        aiFrameOverride: Bitmap? = null,
+        beat: BeatState
     ): Bitmap {
         val outputBitmap =
             Bitmap.createBitmap(
@@ -114,7 +116,18 @@ class SceneFrameRenderer(
                 parallaxEngine,
                 performanceState,
                 backgroundKey
+            ) else {
+            backdrop.draw(
+                canvas,
+                visualParameters.colorPaletteKey,
+                scene.orderIndex,
+                scene.seed,
+                beat
             )
+        }
+
+        if (visualParameters.hasRain) {
+            backdrop.drawRain(canvas, beat.time)
         }
 
         drawParticles(
@@ -136,6 +149,18 @@ class SceneFrameRenderer(
         }
 
         drawFilmGrain(canvas)
+
+        if (visualParameters.hasLightning) {
+            backdrop.drawLightning(canvas, beat)
+        }
+
+        // Kurzes Einblenden beim Szenenwechsel
+        val sinceCut = beat.time - scene.startTimeSeconds.toFloat()
+        if (scene.orderIndex > 0 && sinceCut >= 0f && sinceCut < 0.3f) {
+            canvas.drawColor(
+                Color.argb(((1f - sinceCut / 0.3f) * 255).toInt().coerceIn(0, 255), 0, 0, 0)
+            )
+        }
 
         return outputBitmap
     }

@@ -8,6 +8,7 @@ import com.example.aivideostudio.data.RenderSettings
 import com.example.aivideostudio.storyboard.GeneratedScene
 import com.example.aivideostudio.storyboard.VisualParameters
 import java.io.File
+import kotlin.math.exp
 
 sealed class RenderProgress {
     data class InProgress(
@@ -120,6 +121,12 @@ class VideoRenderPipeline(
                 )
 
             var currentSceneIndex = 0
+
+            val loudest =
+                (audioFeatures.rmsEnergyCurve.maxOrNull() ?: 1f)
+                    .coerceAtLeast(0.0001f)
+            val history = FloatArray(24)
+            var beatIndex = 0
 
             for (
                 frameNumber in 0 until totalFrames
@@ -260,6 +267,26 @@ class VideoRenderPipeline(
                         null
                     }
 
+                while (
+                    beatIndex < audioFeatures.beatTimestamps.size &&
+                    audioFeatures.beatTimestamps[beatIndex] <= timeSeconds
+                ) {
+                    beatIndex++
+                }
+
+                val level = (amplitude / loudest).coerceIn(0f, 1f)
+                history.copyInto(history, 1, 0, history.size - 1)
+                history[0] = level
+
+                val beatPulse =
+                    if (beatIndex == 0) {
+                        0f
+                    } else {
+                        exp(
+                            -7.0 * (timeSeconds - audioFeatures.beatTimestamps[beatIndex - 1])
+                        ).toFloat()
+                    }
+
                 val frameBitmap =
                     createdFrameRenderer.renderFrame(
                         scene = scene,
@@ -276,7 +303,15 @@ class VideoRenderPipeline(
                         backgroundKey =
                             backgroundKey,
                         aiFrameOverride =
-                            aiFrame
+                            aiFrame,
+                        beat =
+                            BeatState(
+                                time = timeSeconds.toFloat(),
+                                level = level,
+                                beatPulse = beatPulse,
+                                beatCount = beatIndex,
+                                history = history
+                            )
                     )
 
                 val presentationTimeUs =
@@ -433,19 +468,15 @@ class VideoRenderPipeline(
         frameRenderer: SceneFrameRenderer,
         backgroundImagePaths: Map<String, String>
     ) {
-        for (
-            (sceneId, path)
-            in backgroundImagePaths
-        ) {
-            val bitmap =
-                decodeBitmapSafely(path)
+        val loaded = HashMap<String, Bitmap>()
 
-            if (bitmap != null) {
-                frameRenderer.registerBitmap(
-                    "background_$sceneId",
-                    bitmap
-                )
-            }
+        for ((sceneId, path) in backgroundImagePaths) {
+            val bitmap =
+                loaded[path]
+                    ?: decodeBitmapSafely(path)?.also { loaded[path] = it }
+                    ?: continue
+
+            frameRenderer.registerBitmap("background_$sceneId", bitmap)
         }
     }
 
@@ -464,9 +495,20 @@ class VideoRenderPipeline(
                 return null
             }
 
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+
+            val targetSize =
+                maxOf(renderSettings.resolutionWidth, renderSettings.resolutionHeight)
+            var sampleSize = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) >= targetSize) {
+                sampleSize *= 2
+            }
+
             BitmapFactory.decodeFile(
                 file.absolutePath,
                 BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
                     inPreferredConfig =
                         Bitmap.Config.ARGB_8888
                     inScaled = false

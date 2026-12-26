@@ -167,15 +167,18 @@ class RenderWorker(
                         )
                     }
 
+            // Ohne eigenes Szenenbild dient im Offline-Modus das Referenzbild als Hauptmotiv.
+            val mainImage =
+                project.characterReferenceImagePath
+                    ?.takeIf { renderMode == RenderMode.OFFLINE && File(it).exists() }
+
             val backgroundPaths =
                 sceneEntities
-                    .filter {
-                        it.backgroundImagePath != null
+                    .mapNotNull { entity ->
+                        (entity.backgroundImagePath ?: mainImage)
+                            ?.let { entity.id to it }
                     }
-                    .associate {
-                        it.id to
-                            it.backgroundImagePath!!
-                    }
+                    .toMap()
 
             val renderSettings =
                 RenderPresets.forResolutionLabel(
