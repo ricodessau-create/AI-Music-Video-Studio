@@ -84,7 +84,7 @@ fun ProjectSettingsScreen(
             Column {
                 Row {
                     RadioButton(selected = renderMode == RenderMode.AIHORDE, onClick = { renderMode = RenderMode.AIHORDE })
-                    Text("KI-Bilder (kostenlos, AI Horde)", modifier = Modifier.padding(top = 12.dp))
+                    Text("Bilder (kostenlos, Horde)", modifier = Modifier.padding(top = 12.dp))
                 }
                 Row {
                     RadioButton(selected = renderMode == RenderMode.OFFLINE, onClick = { renderMode = RenderMode.OFFLINE })
@@ -92,7 +92,7 @@ fun ProjectSettingsScreen(
                 }
                 Row {
                     RadioButton(selected = renderMode == RenderMode.COMFYUI, onClick = { renderMode = RenderMode.COMFYUI })
-                    Text("ComfyUI KI (eigener Server nötig)", modifier = Modifier.padding(top = 12.dp))
+                    Text("ComfyUI (eigener Server nötig)", modifier = Modifier.padding(top = 12.dp))
                 }
             }
 

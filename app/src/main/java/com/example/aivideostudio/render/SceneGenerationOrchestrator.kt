@@ -67,7 +67,7 @@ class SceneGenerationOrchestrator(
 
         val rawWorkflowJson = workflowRepository.loadWorkflowRawJson(context, workflow)
         if (rawWorkflowJson.isBlank()) {
-            return SceneGenerationResult.Failure("KI-Generierung fehlgeschlagen: Workflow-Datei leer oder nicht gefunden.")
+            return SceneGenerationResult.Failure("Erzeugung fehlgeschlagen: Workflow-Datei leer oder nicht gefunden.")
         }
 
         val usesBase64Placeholder = rawWorkflowJson.contains(WorkflowPlaceholders.REFERENCE_IMAGE)
@@ -134,7 +134,7 @@ class SceneGenerationOrchestrator(
         val outputInfo = when (pollResult) {
             is ComfyUiPollResult.Success -> pollResult
             is ComfyUiPollResult.Failure -> return SceneGenerationResult.Failure(pollResult.message)
-            is ComfyUiPollResult.Pending -> return SceneGenerationResult.Failure("KI-Generierung fehlgeschlagen: Zeitüberschreitung beim Warten auf ComfyUI.")
+            is ComfyUiPollResult.Pending -> return SceneGenerationResult.Failure("Erzeugung fehlgeschlagen: Zeitüberschreitung beim Warten auf ComfyUI.")
         }
 
         onStatusUpdate("Ausgabedatei wird heruntergeladen")

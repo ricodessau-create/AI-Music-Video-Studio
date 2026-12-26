@@ -47,7 +47,7 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
 
         val workflowRepository = WorkflowRepository()
         val storedWorkflow = workflowRepository.listWorkflows(applicationContext).firstOrNull { it.id == workflowId }
-            ?: return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "KI-Generierung fehlgeschlagen."))
+            ?: return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "Erzeugung fehlgeschlagen."))
 
         val newSeed = if (useNewSeed) kotlin.random.Random.nextLong().let { if (it < 0) -it else it } else scene.seed
         repository.resetSceneForRegeneration(scene, if (useNewSeed) newSeed else null)

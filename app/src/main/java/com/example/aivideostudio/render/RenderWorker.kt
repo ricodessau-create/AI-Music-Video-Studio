@@ -251,7 +251,7 @@ class RenderWorker(
             var outputPath: String? = null
 
             // Android kann den Video-Encoder entziehen, wenn eine andere App ihn braucht.
-            // Dann wird das Rendern neu begonnen; KI-Bilder bleiben erhalten.
+            // Dann wird das Rendern neu begonnen; Bilder bleiben erhalten.
             var attempt = 0
             while (true) {
                 failureMessage = null
@@ -431,7 +431,7 @@ class RenderWorker(
             outputHeight = project.resolutionHeight,
             baseSeed = (project.id.hashCode().toLong() and 0xffffffL) + 1L
         ) { done, total, status ->
-            val label = "KI-Bilder $done von $total – $status"
+            val label = "Bilder $done von $total – $status"
             val percent = done * 100 / total.coerceAtLeast(1)
             setProgressAsync(
                 workDataOf(
@@ -473,7 +473,7 @@ class RenderWorker(
                     it.id == workflowId
                 }
                 ?: throw IllegalStateException(
-                    "KI-Workflow wurde nicht gefunden."
+                    "Workflow wurde nicht gefunden."
                 )
 
         val orchestrator =

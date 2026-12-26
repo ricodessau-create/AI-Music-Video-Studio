@@ -2,7 +2,7 @@ package com.example.aivideostudio.horde
 
 import android.content.Context
 
-/** Optionaler eigener (kostenloser) AI-Horde-Schlüssel für kürzere Wartezeiten. */
+/** Optionaler eigener (kostenloser) Horde-Schlüssel für kürzere Wartezeiten. */
 object AiHordeSettings {
     private const val PREFS = "ai_horde"
     private const val KEY = "api_key"

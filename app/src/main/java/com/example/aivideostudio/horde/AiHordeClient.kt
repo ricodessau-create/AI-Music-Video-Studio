@@ -35,7 +35,7 @@ data class AiHordeImageRequest(
 )
 
 /**
- * Kostenlose Bilderzeugung über AI Horde (https://aihorde.net).
+ * Kostenlose Bilderzeugung über die Horde (https://aihorde.net).
  * Freiwillige Rechner erzeugen die Bilder, ohne Konto gilt der anonyme Schlüssel.
  */
 class AiHordeClient(
@@ -98,14 +98,14 @@ class AiHordeClient(
                 val response = try {
                     execute(apiRequest("/generate/check/$id").build())
                 } catch (exception: IOException) {
-                    if (++networkErrors > 20) throw AiHordeException("Keine Verbindung zu AI Horde.")
+                    if (++networkErrors > 20) throw AiHordeException("Keine Verbindung zur Horde.")
                     continue
                 }
                 if (response.code == 429 || response.code >= 500) continue
                 if (response.code != 200) throw AiHordeException(errorText(response))
                 networkErrors = 0
                 val state = response.json()
-                if (state.flag("faulted") == true) throw AiHordeException("Der Auftrag ist bei AI Horde fehlgeschlagen.")
+                if (state.flag("faulted") == true) throw AiHordeException("Der Auftrag ist bei der Horde fehlgeschlagen.")
                 if (state.flag("is_possible") == false) throw AiHordeException("Zurzeit kann kein Rechner diesen Auftrag annehmen.")
                 if (state.flag("done") == true) {
                     val image = fetchImage(id)
@@ -116,7 +116,7 @@ class AiHordeClient(
                 val wait = state["wait_time"]?.jsonPrimitive?.intOrNull ?: 0
                 onStatus(if (position > 0) "Warteschlange Platz $position, ca. $wait s" else "Bild wird erzeugt")
             }
-            throw AiHordeException("Zeitüberschreitung beim Warten auf AI Horde.")
+            throw AiHordeException("Zeitüberschreitung beim Warten auf die Horde.")
         } finally {
             if (!finished) cancel(id)
         }
@@ -159,14 +159,14 @@ class AiHordeClient(
             }
             if (response != null && response.code == 202) {
                 return response.json()["id"]?.jsonPrimitive?.contentOrNull
-                    ?: throw AiHordeException("AI Horde hat keine Auftragsnummer geliefert.")
+                    ?: throw AiHordeException("Die Horde hat keine Auftragsnummer geliefert.")
             }
             val temporary = response == null || response.code == 429 || response.code >= 500
             if (!temporary) throw AiHordeException(errorText(response!!))
             if (System.currentTimeMillis() >= deadline) {
-                throw AiHordeException(response?.let { errorText(it) } ?: "Keine Verbindung zu AI Horde.")
+                throw AiHordeException(response?.let { errorText(it) } ?: "Keine Verbindung zur Horde.")
             }
-            onStatus("AI Horde ist ausgelastet, neuer Versuch")
+            onStatus("Die Horde ist ausgelastet, neuer Versuch")
             delay(pollIntervalMillis * 2)
         }
     }
@@ -175,12 +175,12 @@ class AiHordeClient(
         val response = execute(apiRequest("/generate/status/$id").build())
         if (response.code != 200) throw AiHordeException(errorText(response))
         val generation = response.json()["generations"]?.jsonArray?.firstOrNull()?.jsonObject
-            ?: throw AiHordeException("AI Horde hat kein Bild geliefert.")
+            ?: throw AiHordeException("Die Horde hat kein Bild geliefert.")
         if (generation.flag("censored") == true) {
             throw AiHordeException("Das Bild wurde vom Inhaltsfilter gesperrt.")
         }
         val image = generation["img"]?.jsonPrimitive?.contentOrNull
-            ?: throw AiHordeException("AI Horde hat kein Bild geliefert.")
+            ?: throw AiHordeException("Die Horde hat kein Bild geliefert.")
         if (!image.startsWith("http")) return Base64.getMimeDecoder().decode(image)
 
         val download = execute(Request.Builder().url(image).build())
@@ -202,7 +202,7 @@ class AiHordeClient(
 
     private fun errorText(response: Response): String {
         val message = response.json()["message"]?.jsonPrimitive?.contentOrNull
-        return "AI Horde (${response.code}): ${message ?: "unbekannter Fehler"}"
+        return "Horde (${response.code}): ${message ?: "unbekannter Fehler"}"
     }
 
     companion object {

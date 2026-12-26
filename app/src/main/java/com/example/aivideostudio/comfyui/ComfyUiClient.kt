@@ -101,7 +101,7 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
                 val text = response.body?.string().orEmpty()
                 val promptId = extractStringField(text, "prompt_id")
                 if (promptId.isBlank()) {
-                    ComfyUiSubmitResult.Failure("KI-Generierung fehlgeschlagen.")
+                    ComfyUiSubmitResult.Failure("Erzeugung fehlgeschlagen.")
                 } else {
                     ComfyUiSubmitResult.Success(promptId)
                 }

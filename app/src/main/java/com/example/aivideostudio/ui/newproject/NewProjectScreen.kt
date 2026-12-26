@@ -200,7 +200,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
 
             Text(
                 if (renderMode == RenderMode.AIHORDE) {
-                    "Im KI-Modus erzeugt AI Horde die Bilder aus deinem Text. Dieses Bild wird dabei nicht verwendet."
+                    "In diesem Modus erzeugt die Horde (aihorde.net) die Bilder aus deinem Text. Dieses Bild wird dabei nicht verwendet."
                 } else if (renderMode == RenderMode.COMFYUI) {
                     "Die Figuren aus diesen Bildern sollen im Video vorkommen. Am besten ganze Figur vor einfarbigem Hintergrund."
                 } else {
@@ -292,7 +292,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
             Text("Render-Modus")
             Row {
                 RadioButton(selected = renderMode == RenderMode.AIHORDE, onClick = { renderMode = RenderMode.AIHORDE })
-                Text("KI-Bilder (kostenlos, AI Horde)", modifier = Modifier.padding(top = 12.dp))
+                Text("Bilder (kostenlos, Horde)", modifier = Modifier.padding(top = 12.dp))
             }
             Row {
                 RadioButton(selected = renderMode == RenderMode.OFFLINE, onClick = { renderMode = RenderMode.OFFLINE })
@@ -309,7 +309,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                         hordeKey = it
                         AiHordeSettings.save(context, it)
                     },
-                    label = { Text("AI-Horde-Schlüssel (optional, kürzere Wartezeit)") },
+                    label = { Text("Horde-Schlüssel (optional, kürzere Wartezeit)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

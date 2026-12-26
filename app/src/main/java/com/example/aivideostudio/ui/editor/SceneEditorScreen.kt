@@ -75,7 +75,7 @@ fun SceneEditorScreen(
         ) {
             if (renderModeName == RenderMode.AIHORDE.name) {
                 Text(
-                    text = "KI-Bilder: Jede Szene bekommt ein Bild aus deinem Text. Ein eigenes Hintergrundbild hat Vorrang.",
+                    text = "Bilder: Jede Szene bekommt ein Bild aus deinem Text. Ein eigenes Hintergrundbild hat Vorrang.",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             } else if (!isAiMode) {
@@ -85,7 +85,7 @@ fun SceneEditorScreen(
                 )
             } else {
                 Text(
-                    text = "KI-Modus: Ein optionales Referenzbild pro Szene kann als visuelle Vorlage dienen (abhängig vom gewählten Workflow/Modell).",
+                    text = "ComfyUI-Modus: Ein optionales Referenzbild pro Szene kann als visuelle Vorlage dienen (abhängig vom gewählten Workflow/Modell).",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }

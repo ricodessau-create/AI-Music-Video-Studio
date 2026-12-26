@@ -71,7 +71,7 @@ class AiHordeSceneGenerator(
         }.awaitAll()
 
         if (files.all { it == null }) {
-            throw AiHordeException("KI-Bilder konnten nicht erzeugt werden. $lastError")
+            throw AiHordeException("Bilder konnten nicht erzeugt werden. $lastError")
         }
 
         val byPrompt = distinct.indices.associate { index ->
