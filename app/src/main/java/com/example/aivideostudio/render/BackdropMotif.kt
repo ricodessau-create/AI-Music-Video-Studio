@@ -12,7 +12,7 @@ enum class BackdropMotif(private val words: List<String>) {
         /** null = kein passendes Wort, dann wechseln sich die bisherigen Motive ab. */
         fun from(text: String): BackdropMotif? =
             entries.firstOrNull { motif ->
-                motif.words.any { Regex("\\b" + Regex.escape(it), RegexOption.IGNORE_CASE).containsMatchIn(text) }
+                motif.words.any { Regex("\\b" + Regex.escape(it) + "(s|es|e|n|en|line|lines)?\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) }
             }
     }
 }
