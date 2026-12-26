@@ -73,7 +73,12 @@ fun SceneEditorScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            if (!isAiMode) {
+            if (renderModeName == RenderMode.AIHORDE.name) {
+                Text(
+                    text = "KI-Bilder: Jede Szene bekommt ein Bild aus deinem Text. Ein eigenes Hintergrundbild hat Vorrang.",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            } else if (!isAiMode) {
                 Text(
                     text = "Tipp: Ohne Hintergrundbild und ohne Wörter wie \"Schnee\", \"Feuer\" oder \"Rauch\" im Prompt bleibt eine Szene bewusst schlicht.",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)

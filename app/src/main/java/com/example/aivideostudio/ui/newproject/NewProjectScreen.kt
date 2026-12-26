@@ -45,6 +45,7 @@ import com.example.aivideostudio.audio.SongGenre
 import com.example.aivideostudio.comfyui.StoredWorkflow
 import com.example.aivideostudio.comfyui.WorkflowRepository
 import com.example.aivideostudio.data.RenderMode
+import com.example.aivideostudio.horde.AiHordeSettings
 import com.example.aivideostudio.util.FileCopyUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,7 +91,8 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
     var selectedResolution by remember { mutableStateOf("1080p") }
     var aspectExpanded by remember { mutableStateOf(false) }
     var selectedAspect by remember { mutableStateOf("16:9") }
-    var renderMode by remember { mutableStateOf(RenderMode.OFFLINE) }
+    var hordeKey by remember { mutableStateOf(AiHordeSettings.savedKey(context)) }
+    var renderMode by remember { mutableStateOf(RenderMode.AIHORDE) }
     var comfyUiBaseUrl by remember { mutableStateOf("http://192.168.178.50:8188") }
     var workflowExpanded by remember { mutableStateOf(false) }
     var availableWorkflows by remember { mutableStateOf<List<StoredWorkflow>>(emptyList()) }
@@ -184,7 +186,9 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
             }
 
             Text(
-                if (renderMode == RenderMode.COMFYUI) {
+                if (renderMode == RenderMode.AIHORDE) {
+                    "Im KI-Modus erzeugt AI Horde die Bilder aus deinem Text. Dieses Bild wird dabei nicht verwendet."
+                } else if (renderMode == RenderMode.COMFYUI) {
                     "Das Bild wird als Startbild an den ComfyUI-Workflow übergeben. Für echte Bewegungen von Sänger und Band brauchst du einen Bild-zu-Video-Workflow mit dem Platzhalter {{REFERENCE_IMAGE_NAME}}."
                 } else {
                     "Das Bild wird als Hauptmotiv verwendet und mit Kamerafahrten, Parallax und Beat-Bewegung animiert. Echte Körperbewegungen erzeugt nur der ComfyUI-Modus mit einem Bild-zu-Video-Workflow."
@@ -274,10 +278,28 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
 
             Text("Render-Modus")
             Row {
+                RadioButton(selected = renderMode == RenderMode.AIHORDE, onClick = { renderMode = RenderMode.AIHORDE })
+                Text("KI-Bilder (kostenlos, AI Horde)", modifier = Modifier.padding(top = 12.dp))
+            }
+            Row {
                 RadioButton(selected = renderMode == RenderMode.OFFLINE, onClick = { renderMode = RenderMode.OFFLINE })
                 Text("Offline Renderer", modifier = Modifier.padding(top = 12.dp, end = 16.dp))
                 RadioButton(selected = renderMode == RenderMode.COMFYUI, onClick = { renderMode = RenderMode.COMFYUI })
                 Text("ComfyUI KI", modifier = Modifier.padding(top = 12.dp))
+            }
+
+            if (renderMode == RenderMode.AIHORDE) {
+                Text("Freiwillige Rechner erzeugen die Bilder. Das kann viele Minuten dauern. Deine Beschreibung wird dafür an aihorde.net gesendet.")
+                OutlinedTextField(
+                    value = hordeKey,
+                    onValueChange = {
+                        hordeKey = it
+                        AiHordeSettings.save(context, it)
+                    },
+                    label = { Text("AI-Horde-Schlüssel (optional, kürzere Wartezeit)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             if (renderMode == RenderMode.COMFYUI) {
@@ -353,7 +375,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                 },
                 enabled = selectedSongUri != null &&
                     uiState !is NewProjectUiState.Analyzing &&
-                    (renderMode == RenderMode.OFFLINE || selectedWorkflow != null),
+                    (renderMode != RenderMode.COMFYUI || selectedWorkflow != null),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Musikvideo generieren")

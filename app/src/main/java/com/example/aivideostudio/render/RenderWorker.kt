@@ -1,5 +1,7 @@
 package com.example.aivideostudio.render
 
+import android.content.Context
+import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -13,9 +15,15 @@ import com.example.aivideostudio.data.GenerationStatus
 import com.example.aivideostudio.data.ProjectRepository
 import com.example.aivideostudio.data.RenderMode
 import com.example.aivideostudio.data.RenderPresets
+import com.example.aivideostudio.horde.AiHordeClient
+import com.example.aivideostudio.horde.AiHordeSceneGenerator
+import com.example.aivideostudio.horde.AiHordeSettings
+import com.example.aivideostudio.horde.ScenePromptBuilder
 import com.example.aivideostudio.storyboard.GeneratedScene
 import com.example.aivideostudio.storyboard.VisualPromptAnalyzer
 import com.example.aivideostudio.util.RenderErrorLogger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import java.io.File
 
 class RenderWorker(
@@ -27,6 +35,19 @@ class RenderWorker(
 ) {
 
     override suspend fun doWork(): Result {
+        // Hält die CPU wach, während eine andere App offen oder der Bildschirm aus ist.
+        val wakeLock =
+            (applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AiVideoStudio:render")
+        wakeLock.acquire(3 * 60 * 60 * 1000L)
+        return try {
+            runRender()
+        } finally {
+            if (wakeLock.isHeld) wakeLock.release()
+        }
+    }
+
+    private suspend fun runRender(): Result {
         val projectId =
             inputData.getString(
                 KEY_PROJECT_ID
@@ -46,7 +67,12 @@ class RenderWorker(
                     0
                 )
             )
-        } catch (_: Exception) {
+        } catch (exception: Exception) {
+            RenderErrorLogger.logRenderFailure(
+                applicationContext,
+                exception,
+                "Vordergrunddienst konnte nicht gestartet werden"
+            )
         }
 
         val database =
@@ -167,6 +193,13 @@ class RenderWorker(
                         )
                     }
 
+            val hordeImages =
+                if (renderMode == RenderMode.AIHORDE) {
+                    generateHordeImages(project, sceneEntities)
+                } else {
+                    emptyMap()
+                }
+
             // Ohne eigenes Szenenbild dient im Offline-Modus das Referenzbild als Hauptmotiv.
             val mainImage =
                 project.characterReferenceImagePath
@@ -175,7 +208,7 @@ class RenderWorker(
             val backgroundPaths =
                 sceneEntities
                     .mapNotNull { entity ->
-                        (entity.backgroundImagePath ?: mainImage)
+                        (entity.backgroundImagePath ?: hordeImages[entity.id] ?: mainImage)
                             ?.let { entity.id to it }
                     }
                     .toMap()
@@ -205,89 +238,103 @@ class RenderWorker(
             var failureMessage: String? = null
             var outputPath: String? = null
 
-            val pipeline =
-                VideoRenderPipeline(
-                    outputDirectory,
-                    renderSettings
-                )
+            // Android kann den Video-Encoder entziehen, wenn eine andere App ihn braucht.
+            // Dann wird das Rendern neu begonnen; KI-Bilder bleiben erhalten.
+            var attempt = 0
+            while (true) {
+                failureMessage = null
+                outputPath = null
+                lastProgressPercent = -1
 
-            pipeline.render(
-                projectId =
-                    projectId,
-                songFilePath =
-                    project.songFilePath,
-                scenes =
-                    generatedScenes,
-                visualParameters =
-                    visualParameters,
-                audioFeatures =
-                    audioFeatures,
-                backgroundImagePaths =
-                    backgroundPaths,
-                aiGeneratedMedia =
-                    aiGeneratedMedia
-            ) { progress ->
-                when (progress) {
-                    is RenderProgress.InProgress -> {
-                        val percent =
-                            (
-                                progress.currentFrame
-                                    .toFloat() /
-                                    progress.totalFrames
-                            )
-                                .coerceIn(
-                                    0f,
-                                    1f
+                val pipeline =
+                    VideoRenderPipeline(
+                        outputDirectory,
+                        renderSettings
+                    )
+
+                pipeline.render(
+                    projectId =
+                        projectId,
+                    songFilePath =
+                        project.songFilePath,
+                    scenes =
+                        generatedScenes,
+                    visualParameters =
+                        visualParameters,
+                    audioFeatures =
+                        audioFeatures,
+                    backgroundImagePaths =
+                        backgroundPaths,
+                    aiGeneratedMedia =
+                        aiGeneratedMedia
+                ) { progress ->
+                    when (progress) {
+                        is RenderProgress.InProgress -> {
+                            val percent =
+                                (
+                                    progress.currentFrame
+                                        .toFloat() /
+                                        progress.totalFrames
                                 )
-                                .times(100f)
-                                .toInt()
+                                    .coerceIn(
+                                        0f,
+                                        1f
+                                    )
+                                    .times(100f)
+                                    .toInt()
 
-                        if (
-                            percent !=
-                            lastProgressPercent
-                        ) {
-                            lastProgressPercent =
-                                percent
+                            if (
+                                percent !=
+                                lastProgressPercent
+                            ) {
+                                lastProgressPercent =
+                                    percent
 
-                            val label =
-                                "Rendering: ${progress.currentSceneLabel}"
+                                val label =
+                                    "Rendering: ${progress.currentSceneLabel}"
 
-                            setProgressAsync(
-                                workDataOf(
-                                    KEY_PROGRESS_PERCENT to
-                                        percent,
-                                    KEY_CURRENT_SCENE to
-                                        label
+                                setProgressAsync(
+                                    workDataOf(
+                                        KEY_PROGRESS_PERCENT to
+                                            percent,
+                                        KEY_CURRENT_SCENE to
+                                            label
+                                    )
                                 )
-                            )
 
-                            updateNotification(
-                                label,
-                                percent
-                            )
-                        }
-                    }
-
-                    is RenderProgress.Failed -> {
-                        failureMessage =
-                            progress.message.ifBlank {
-                                "Rendern wurde abgebrochen."
+                                updateNotification(
+                                    label,
+                                    percent
+                                )
                             }
-
-                        progress.throwable?.let {
-                            RenderErrorLogger.logRenderFailure(
-                                applicationContext,
-                                it,
-                                "VideoRenderPipeline"
-                            )
                         }
-                    }
 
-                    is RenderProgress.Completed -> {
-                        outputPath =
-                            progress.outputFilePath
+                        is RenderProgress.Failed -> {
+                            failureMessage =
+                                progress.message.ifBlank {
+                                    "Rendern wurde abgebrochen."
+                                }
+
+                            progress.throwable?.let {
+                                RenderErrorLogger.logRenderFailure(
+                                    applicationContext,
+                                    it,
+                                    "VideoRenderPipeline"
+                                )
+                            }
+                        }
+
+                        is RenderProgress.Completed -> {
+                            outputPath =
+                                progress.outputFilePath
+                        }
                     }
                 }
+
+                attempt++
+                if (failureMessage == null || attempt >= 3) break
+                updateNotification("Unterbrochen, neuer Versuch", 0)
+                delay(10_000L)
             }
 
             when {
@@ -315,6 +362,8 @@ class RenderWorker(
                         )
                     )
             }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (throwable: Throwable) {
             RenderErrorLogger.logRenderFailure(
                 applicationContext,
@@ -333,6 +382,52 @@ class RenderWorker(
                         message
                 )
             )
+        }
+    }
+
+    private suspend fun generateHordeImages(
+        project: com.example.aivideostudio.data.ProjectEntity,
+        scenes: List<com.example.aivideostudio.data.SceneEntity>
+    ): Map<String, String> {
+        val missing =
+            scenes
+                .sortedBy { it.orderIndex }
+                .filter { scene ->
+                    scene.backgroundImagePath?.let { File(it).exists() } != true
+                }
+        if (missing.isEmpty()) return emptyMap()
+
+        val prompts =
+            ScenePromptBuilder(
+                project.visualPrompt,
+                project.globalVisualStyle,
+                project.negativePrompt
+            ).build(
+                missing.map { ScenePromptBuilder.SceneInput(it.label, it.prompt) }
+            )
+
+        val generator =
+            AiHordeSceneGenerator(
+                AiHordeClient(AiHordeSettings.apiKey(applicationContext)),
+                File(applicationContext.filesDir, "ai_horde/${project.id}")
+            )
+
+        return generator.generate(
+            sceneIds = missing.map { it.id },
+            prompts = prompts,
+            outputWidth = project.resolutionWidth,
+            outputHeight = project.resolutionHeight,
+            baseSeed = (project.id.hashCode().toLong() and 0xffffffL) + 1L
+        ) { done, total, status ->
+            val label = "KI-Bilder $done von $total – $status"
+            val percent = done * 100 / total.coerceAtLeast(1)
+            setProgressAsync(
+                workDataOf(
+                    KEY_PROGRESS_PERCENT to percent,
+                    KEY_CURRENT_SCENE to label
+                )
+            )
+            updateNotification(label, percent)
         }
     }
 
