@@ -1,5 +1,7 @@
 package com.example.aivideostudio.ui.newproject
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.example.aivideostudio.comfyui.ComfyUiAddress
 import androidx.compose.material3.TextButton
 import com.example.aivideostudio.comfyui.ComfyUiSettings
 import com.example.aivideostudio.comfyui.ComfyUiConnectionConfig
@@ -98,6 +100,9 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
     var hordeKey by remember { mutableStateOf(AiHordeSettings.savedKey(context)) }
     var renderMode by remember { mutableStateOf(RenderMode.AIHORDE) }
     var comfyUiBaseUrl by remember { mutableStateOf(ComfyUiSettings.load(context)) }
+    var comfyUiSecret by remember {
+        mutableStateOf(ComfyUiSettings.loadSecret(context, comfyUiBaseUrl))
+    }
     var connectionStatus by remember { mutableStateOf<String?>(null) }
     val connectionScope = rememberCoroutineScope()
     var workflowExpanded by remember { mutableStateOf(false) }
@@ -314,9 +319,16 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                 OutlinedTextField(
                     value = comfyUiBaseUrl,
                     onValueChange = {
-                        comfyUiBaseUrl = it
+                        val token = ComfyUiAddress.tokenFromLink(it)
+                        comfyUiBaseUrl = if (token.isEmpty()) it else ComfyUiAddress.normalize(it)
                         connectionStatus = null
-                        ComfyUiSettings.save(context, it)
+                        ComfyUiSettings.save(context, comfyUiBaseUrl)
+                        if (token.isEmpty()) {
+                            comfyUiSecret = ComfyUiSettings.loadSecret(context, comfyUiBaseUrl)
+                        } else {
+                            comfyUiSecret = token
+                            ComfyUiSettings.saveSecret(context, comfyUiBaseUrl, token)
+                        }
                     },
                     label = { Text("ComfyUI-Server-Adresse") },
                     placeholder = { Text("http://IP:Port") },
@@ -324,10 +336,23 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                OutlinedTextField(
+                    value = comfyUiSecret,
+                    onValueChange = {
+                        comfyUiSecret = it
+                        connectionStatus = null
+                        ComfyUiSettings.saveSecret(context, comfyUiBaseUrl, it)
+                    },
+                    label = { Text("Token oder benutzer:passwort") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 TextButton(onClick = {
                     connectionStatus = "Verbindung wird geprüft ..."
                     connectionScope.launch {
-                        val client = ComfyUiClient(ComfyUiConnectionConfig(comfyUiBaseUrl))
+                        val client = ComfyUiClient(ComfyUiConnectionConfig(comfyUiBaseUrl, secret = comfyUiSecret))
                         connectionStatus = client.connectionError() ?: "Verbindung steht."
                     }
                 }) {

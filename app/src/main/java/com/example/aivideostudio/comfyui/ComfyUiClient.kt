@@ -17,6 +17,14 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
         .connectTimeout(config.timeoutSeconds, TimeUnit.SECONDS)
         .readTimeout(config.timeoutSeconds, TimeUnit.SECONDS)
         .writeTimeout(config.timeoutSeconds, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val header = ComfyUiAuth.header(config.secret)
+            val request = chain.request()
+            chain.proceed(
+                if (header == null) request
+                else request.newBuilder().header("Authorization", header).build()
+            )
+        }
         .build()
 
     private val quickClient = httpClient.newBuilder()
@@ -33,6 +41,12 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
             quickClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     null
+                } else if (response.code == 401) {
+                    if (config.secret.isBlank()) {
+                        "Der Server unter $address verlangt eine Anmeldung. Bitte Token oder benutzer:passwort eintragen."
+                    } else {
+                        "Der Server unter $address lehnt Token oder Passwort ab (401)."
+                    }
                 } else {
                     "ComfyUI unter $address antwortet mit Fehler ${response.code}."
                 }

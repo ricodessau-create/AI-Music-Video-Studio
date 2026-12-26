@@ -1,6 +1,7 @@
 package com.example.aivideostudio.horde
 
 import com.example.aivideostudio.comfyui.ComfyUiAddress
+import com.example.aivideostudio.comfyui.ComfyUiAuth
 import com.example.aivideostudio.comfyui.ComfyUiHistory
 import com.example.aivideostudio.comfyui.ComfyUiPollResult
 import com.example.aivideostudio.comfyui.VideoSize
@@ -56,5 +57,15 @@ class ComfyUiTest {
         assertEquals("http://38.0.0.1:31355", ComfyUiAddress.normalize("http://38.0.0.1:31355/?workflow=x#y"))
         assertEquals("https://example.org/comfy", ComfyUiAddress.normalize("https://example.org/comfy/"))
         assertEquals("", ComfyUiAddress.normalize("   "))
+    }
+
+    @Test
+    fun loginDataIsSentButNeverShown() {
+        assertEquals("http://1.2.3.4:5", ComfyUiAddress.normalize("http://user:pw@1.2.3.4:5/"))
+        assertEquals("abc", ComfyUiAddress.tokenFromLink("http://1.2.3.4:5/?a=1&token=abc#x"))
+        assertEquals("", ComfyUiAddress.tokenFromLink("http://1.2.3.4:5/"))
+        assertEquals("Bearer abc", ComfyUiAuth.header(" abc "))
+        assertEquals("Basic dmFzdGFpOmdlaGVpbQ==", ComfyUiAuth.header("vastai:geheim"))
+        assertEquals(null, ComfyUiAuth.header("  "))
     }
 }

@@ -1,5 +1,6 @@
 package com.example.aivideostudio.render
 
+import com.example.aivideostudio.comfyui.ComfyUiSettings
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -37,7 +38,10 @@ class SceneGenerationOrchestrator(
 
     private val workflowRepository = WorkflowRepository()
     private val parameterFiller = WorkflowParameterFiller()
-    private val client = ComfyUiClient(ComfyUiConnectionConfig(baseUrl = comfyUiBaseUrl))
+    private val client = ComfyUiClient(ComfyUiConnectionConfig(
+            baseUrl = comfyUiBaseUrl,
+            secret = ComfyUiSettings.loadSecret(context, comfyUiBaseUrl)
+        ))
 
     suspend fun connectionError(): String? {
         return client.connectionError()
