@@ -2,6 +2,7 @@ package com.example.aivideostudio.storyboard
 
 import com.example.aivideostudio.audio.AudioFeatures
 import com.example.aivideostudio.audio.SongGenre
+import com.example.aivideostudio.horde.ScenePromptBuilder
 import java.util.UUID
 import kotlin.math.max
 
@@ -50,16 +51,6 @@ class StoryboardGenerator {
                 audioFeatures = audioFeatures
             )
 
-            val prompt = buildScenePrompt(
-                sectionLabel = label,
-                sceneIndex = index,
-                basePrompt = basePrompt,
-                globalVisualStyle = globalVisualStyle,
-                visualParameters = visualParameters,
-                genre = genre,
-                intensity = intensity
-            )
-
             scenes.add(
                 GeneratedScene(
                     id = UUID.randomUUID().toString(),
@@ -67,7 +58,7 @@ class StoryboardGenerator {
                     label = label,
                     startTimeSeconds = startTime,
                     endTimeSeconds = endTime,
-                    prompt = prompt,
+                    prompt = "",
                     cameraMovement = determineCameraMovement(
                         sceneIndex = index,
                         intensity = intensity
@@ -102,7 +93,11 @@ class StoryboardGenerator {
             )
         }
 
-        return scenes
+        // Jede Szene bekommt nur den passenden Absatz der Beschreibung.
+        val texts = ScenePromptBuilder(basePrompt, "", "")
+            .actions(scenes.map { ScenePromptBuilder.SceneInput(it.label, "") })
+
+        return scenes.mapIndexed { index, scene -> scene.copy(prompt = texts[index]) }
     }
 
     private fun buildSceneBoundaries(
@@ -275,87 +270,6 @@ class StoryboardGenerator {
             average /
                 maxEnergy
             ).coerceIn(0f, 1f)
-    }
-
-    private fun buildScenePrompt(
-        sectionLabel: String,
-        sceneIndex: Int,
-        basePrompt: String,
-        globalVisualStyle: String,
-        visualParameters: VisualParameters,
-        genre: SongGenre?,
-        intensity: Float
-    ): String {
-        return buildString {
-            if (basePrompt.isNotBlank()) {
-                append(basePrompt.trim())
-                append(". ")
-            }
-
-            if (globalVisualStyle.isNotBlank()) {
-                append(globalVisualStyle.trim())
-                append(". ")
-            }
-
-            if (genre != null) {
-                append("Musikgenre: ")
-                append(genre.name)
-                append(". ")
-            }
-
-            append("Musikvideo-Szene ")
-            append(sceneIndex + 1)
-            append(". ")
-
-            append("Dramaturgischer Abschnitt: ")
-            append(sectionLabel)
-            append(". ")
-
-            append("Visuelle Intensität: ")
-            append(
-                String.format(
-                    java.util.Locale.US,
-                    "%.2f",
-                    intensity
-                )
-            )
-            append(". ")
-
-            append(
-                "Die Szene soll eigenständig komponiert werden und " +
-                    "sich visuell sinnvoll aus dem Referenzbild, dem " +
-                    "Benutzerstil und der Musik ableiten. "
-            )
-
-            if (visualParameters.hasSnowParticles) {
-                append(
-                    "Schnee darf als atmosphärisches Element verwendet werden. "
-                )
-            }
-
-            if (visualParameters.hasFireParticles) {
-                append(
-                    "Feuer und Funken dürfen als atmosphärische Elemente verwendet werden. "
-                )
-            }
-
-            if (visualParameters.hasRain) {
-                append(
-                    "Regen darf als atmosphärisches Element verwendet werden. "
-                )
-            }
-
-            if (visualParameters.hasSmoke) {
-                append(
-                    "Rauch darf als atmosphärisches Element verwendet werden. "
-                )
-            }
-
-            append(
-                "Keine zufälligen neuen Personen und keine Veränderung " +
-                    "der im Referenzbild erkennbaren Personen."
-            )
-        }
     }
 
     private fun determineCameraMovement(
