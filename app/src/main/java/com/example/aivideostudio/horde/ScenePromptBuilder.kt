@@ -74,6 +74,14 @@ class ScenePromptBuilder(
         }
     }
 
+    /** Prompts für Videomodelle: je Szene Handlung, Figur, Stil und Bewegung. */
+    fun videoPrompts(scenes: List<SceneInput>): List<String> =
+        actions(scenes).mapIndexed { index, action ->
+            listOf(action, character, style, CAMERA_MOVES[index % CAMERA_MOVES.size], "natural motion")
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+        }
+
     private fun compose(action: String, shot: String): String {
         val positive = listOf(shot, action, character, style)
             .filter { it.isNotBlank() }
@@ -120,6 +128,7 @@ class ScenePromptBuilder(
 
     companion object {
         private const val AUTO_PROMPT_MARKER = "Musikvideo-Szene "
+        private val CAMERA_MOVES = listOf("slow camera push in", "sweeping camera pan", "low angle tracking shot")
         private val SHOTS = listOf("epic wide shot", "intense close-up", "low angle medium shot")
     }
 }

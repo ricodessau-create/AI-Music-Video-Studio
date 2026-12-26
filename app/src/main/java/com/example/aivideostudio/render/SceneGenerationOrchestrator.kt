@@ -3,6 +3,10 @@ package com.example.aivideostudio.render
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.util.Base64
 import com.example.aivideostudio.comfyui.ComfyUiClient
 import com.example.aivideostudio.comfyui.ComfyUiConnectionConfig
@@ -10,6 +14,7 @@ import com.example.aivideostudio.comfyui.ComfyUiDownloadResult
 import com.example.aivideostudio.comfyui.ComfyUiPollResult
 import com.example.aivideostudio.comfyui.ComfyUiSubmitResult
 import com.example.aivideostudio.comfyui.ComfyUiUploadResult
+import com.example.aivideostudio.comfyui.VideoSize
 import com.example.aivideostudio.comfyui.StoredWorkflow
 import com.example.aivideostudio.comfyui.WorkflowMediaType
 import com.example.aivideostudio.comfyui.WorkflowParameterFiller
@@ -45,8 +50,12 @@ class SceneGenerationOrchestrator(
         width: Int,
         height: Int,
         characterReferenceImagePath: String?,
-        onStatusUpdate: (String) -> Unit
+        onStatusUpdate: (String) -> Unit,
+        prompt: String = scene.prompt
     ): SceneGenerationResult {
+        val isVideo = workflow.mediaType == WorkflowMediaType.VIDEO
+        val (targetWidth, targetHeight) =
+            if (isVideo) VideoSize.forOutput(width, height) else width to height
         onStatusUpdate("Verbindung wird geprüft")
         val isAvailable = client.checkAvailability()
         if (!isAvailable) {
@@ -81,7 +90,10 @@ class SceneGenerationOrchestrator(
 
             if (usesNamePlaceholder) {
                 onStatusUpdate("Bild wird zu ComfyUI hochgeladen")
-                val payload = readUploadPayload(characterReferenceImagePath)
+                val payload = (
+                    if (isVideo) paddedReference(characterReferenceImagePath, targetWidth, targetHeight)
+                    else readUploadPayload(characterReferenceImagePath)
+                    )
                     ?: return SceneGenerationResult.Failure("Referenzbild konnte nicht gelesen werden: $characterReferenceImagePath")
                 val uploadResult = client.uploadImage(payload.first, payload.second)
                 referenceImageName = when (uploadResult) {
@@ -92,15 +104,15 @@ class SceneGenerationOrchestrator(
         }
 
         val parameters = WorkflowParameters(
-            prompt = scene.prompt,
+            prompt = prompt,
             negativePrompt = negativePrompt,
             seed = scene.seed,
-            width = width,
-            height = height,
+            width = targetWidth,
+            height = targetHeight,
             steps = 20,
             cfg = 7.0f,
-            frames = estimateFrameCount(scene),
-            fps = 24,
+            frames = if (isVideo) VideoSize.FRAMES else estimateFrameCount(scene),
+            fps = if (isVideo) VideoSize.FPS else 24,
             referenceImageBase64 = referenceImageBase64,
             referenceImageName = referenceImageName
         )
@@ -143,6 +155,28 @@ class SceneGenerationOrchestrator(
             }
             is ComfyUiDownloadResult.Failure -> SceneGenerationResult.Failure(downloadResult.message)
         }
+    }
+
+    /** Setzt das Referenzbild unbeschnitten auf weißen Grund im Videoformat. */
+    private fun paddedReference(path: String, width: Int, height: Int): Pair<String, ByteArray>? {
+        val source = BitmapFactory.decodeFile(path) ?: return null
+        val canvasBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(canvasBitmap)
+        canvas.drawColor(Color.WHITE)
+        val scale = minOf(width.toFloat() / source.width, height.toFloat() / source.height)
+        val left = (width - source.width * scale) / 2f
+        val top = (height - source.height * scale) / 2f
+        canvas.drawBitmap(
+            source,
+            null,
+            RectF(left, top, left + source.width * scale, top + source.height * scale),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+        val output = java.io.ByteArrayOutputStream()
+        canvasBitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        source.recycle()
+        canvasBitmap.recycle()
+        return "ref_${File(path).nameWithoutExtension}_${width}x$height.png" to output.toByteArray()
     }
 
     private fun estimateFrameCount(scene: SceneEntity): Int {

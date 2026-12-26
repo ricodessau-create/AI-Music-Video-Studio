@@ -66,7 +66,10 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
             val request = Request.Builder().url(url).post(body).build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext ComfyUiSubmitResult.Failure("KI-Generierung fehlgeschlagen.")
+                    return@withContext ComfyUiSubmitResult.Failure(
+                        "ComfyUI lehnt den Workflow ab (${response.code}): " +
+                            response.body?.string().orEmpty().take(400)
+                    )
                 }
                 val text = response.body?.string().orEmpty()
                 val promptId = extractStringField(text, "prompt_id")
@@ -89,21 +92,7 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
                 if (!response.isSuccessful) {
                     return@withContext ComfyUiPollResult.Pending
                 }
-                val text = response.body?.string().orEmpty()
-                if (text.isBlank() || text == "{}") {
-                    return@withContext ComfyUiPollResult.Pending
-                }
-                if (!text.contains("\"outputs\"")) {
-                    return@withContext ComfyUiPollResult.Pending
-                }
-                val fileNames = extractAllStringFields(text, "filename")
-                val subfolder = extractStringField(text, "subfolder")
-                val type = extractStringField(text, "type").ifBlank { "output" }
-                if (fileNames.isEmpty()) {
-                    ComfyUiPollResult.Failure("ComfyUI hat keine Ausgabedatei geliefert.")
-                } else {
-                    ComfyUiPollResult.Success(fileNames, subfolder, type)
-                }
+                ComfyUiHistory.parse(response.body?.string().orEmpty(), promptId)
             }
         } catch (exception: Exception) {
             ComfyUiPollResult.Pending
@@ -130,7 +119,8 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
                 if (!targetDirectory.exists()) {
                     targetDirectory.mkdirs()
                 }
-                val targetFile = File(targetDirectory, fileName)
+                // Eindeutiger Name, sonst überschreiben sich Projekte gegenseitig.
+                val targetFile = File(targetDirectory, "${java.util.UUID.randomUUID()}_$fileName")
                 FileOutputStream(targetFile).use { output ->
                     body.byteStream().copyTo(output)
                 }
@@ -143,8 +133,8 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
 
     suspend fun waitForCompletion(
         promptId: String,
-        maxAttempts: Int = 180,
-        delayMillisBetweenAttempts: Long = 2000
+        maxAttempts: Int = 1440,
+        delayMillisBetweenAttempts: Long = 5000
     ): ComfyUiPollResult {
         repeat(maxAttempts) {
             val result = pollHistory(promptId)
@@ -153,7 +143,7 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
             }
             kotlinx.coroutines.delay(delayMillisBetweenAttempts)
         }
-        return ComfyUiPollResult.Failure("KI-Generierung fehlgeschlagen.")
+        return ComfyUiPollResult.Failure("ComfyUI hat nach zwei Stunden noch kein Ergebnis geliefert.")
     }
 
     private fun buildUrl(path: String): String {

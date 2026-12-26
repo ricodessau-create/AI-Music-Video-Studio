@@ -10,6 +10,28 @@ class WorkflowRepository {
     private val fieldDelimiter = "\u001F"
     private val lineDelimiter = "\u001E"
 
+    companion object {
+        private fun builtIn(id: String, name: String, fileName: String) = StoredWorkflow(
+            id = id,
+            name = name,
+            mediaType = WorkflowMediaType.VIDEO,
+            workflowFileName = fileName,
+            supportsNegativePrompt = true,
+            supportsSeed = true,
+            supportsWidthHeight = true,
+            supportsSteps = false,
+            supportsCfg = false,
+            supportsFrames = true,
+            supportsFps = true,
+            supportsReferenceImage = true
+        )
+
+        val BUILT_IN = listOf(
+            builtIn("builtin_wan_vace_14b", "Eingebaut: Wan VACE 14B (sehr starke Grafikkarte)", "wan_vace_14b.json"),
+            builtIn("builtin_wan_vace_1_3b", "Eingebaut: Wan VACE 1.3B (kleinere Grafikkarte)", "wan_vace_1_3b.json")
+        )
+    }
+
     fun importWorkflow(
         context: Context,
         sourceUri: Uri,
@@ -52,15 +74,17 @@ class WorkflowRepository {
 
     fun listWorkflows(context: Context): List<StoredWorkflow> {
         val manifestFile = getManifestFile(context)
-        if (!manifestFile.exists()) return emptyList()
-        val content = manifestFile.readText()
-        if (content.isBlank()) return emptyList()
-        return content.split(lineDelimiter).filter { it.isNotBlank() }.mapNotNull { line ->
+        val content = if (manifestFile.exists()) manifestFile.readText() else ""
+        return BUILT_IN + content.split(lineDelimiter).filter { it.isNotBlank() }.mapNotNull { line ->
             parseManifestLine(line)
         }
     }
 
     fun loadWorkflowRawJson(context: Context, workflow: StoredWorkflow): String {
+        if (BUILT_IN.any { it.id == workflow.id }) {
+            return context.assets.open("workflows/${workflow.workflowFileName}")
+                .bufferedReader().use { it.readText() }
+        }
         val file = File(getWorkflowsDirectory(context), workflow.workflowFileName)
         return if (file.exists()) file.readText() else ""
     }
@@ -70,7 +94,7 @@ class WorkflowRepository {
         if (file.exists()) {
             file.delete()
         }
-        val remaining = listWorkflows(context).filter { it.id != workflow.id }
+        val remaining = listWorkflows(context).filter { it.id != workflow.id && it !in BUILT_IN }
         rewriteManifest(context, remaining)
     }
 
@@ -94,7 +118,7 @@ class WorkflowRepository {
 
     private fun rewriteManifest(context: Context, workflows: List<StoredWorkflow>) {
         val manifestFile = getManifestFile(context)
-        val content = workflows.joinToString(separator = lineDelimiter) { encodeManifestLine(it) }
+        val content = workflows.joinToString(separator = "") { encodeManifestLine(it) + lineDelimiter }
         manifestFile.writeText(content)
     }
 

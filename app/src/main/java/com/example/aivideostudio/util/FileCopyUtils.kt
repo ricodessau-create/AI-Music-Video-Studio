@@ -3,6 +3,10 @@ package com.example.aivideostudio.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
@@ -97,6 +101,38 @@ object FileCopyUtils {
             }
             upright.recycle()
             targetFile.absolutePath
+        } catch (exception: Exception) {
+            null
+        }
+    }
+
+    /** Mehrere Figurenbilder nebeneinander auf weißem Grund, als ein Referenzbild. */
+    fun createReferenceSheet(context: Context, uris: List<Uri>): String? {
+        val paths = uris.take(4).mapNotNull { copyImageNormalized(context, it, "reference_part", 1024) }
+        if (paths.size <= 1) return paths.firstOrNull()
+        return try {
+            val sheetHeight = 768
+            val parts = paths.mapNotNull { BitmapFactory.decodeFile(it) }
+            val widths = parts.map { it.width * sheetHeight / it.height }
+            val gap = 32
+            val sheet = Bitmap.createBitmap(
+                widths.sum() + gap * (parts.size - 1),
+                sheetHeight,
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = Canvas(sheet)
+            canvas.drawColor(Color.WHITE)
+            var left = 0
+            parts.forEachIndexed { index, part ->
+                canvas.drawBitmap(part, null, Rect(left, 0, left + widths[index], sheetHeight), Paint(Paint.FILTER_BITMAP_FLAG))
+                left += widths[index] + gap
+                part.recycle()
+            }
+            val target = File(context.filesDir, "imported/reference_sheet_${System.currentTimeMillis()}.png")
+            FileOutputStream(target).use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            sheet.recycle()
+            paths.forEach { File(it).delete() }
+            target.absolutePath
         } catch (exception: Exception) {
             null
         }

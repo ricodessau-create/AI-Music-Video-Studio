@@ -8,6 +8,7 @@ import com.example.aivideostudio.comfyui.WorkflowRepository
 import com.example.aivideostudio.data.AppDatabase
 import com.example.aivideostudio.data.ProjectRepository
 import com.example.aivideostudio.data.RenderMode
+import com.example.aivideostudio.horde.ScenePromptBuilder
 
 class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
 
@@ -60,16 +61,25 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
             return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "ComfyUI-Server nicht erreichbar."))
         }
 
+        val sortedScenes = scenes.sortedBy { it.orderIndex }
+        val prompt =
+            ScenePromptBuilder(project.visualPrompt, project.globalVisualStyle, project.negativePrompt)
+                .videoPrompts(sortedScenes.map { ScenePromptBuilder.SceneInput(it.label, it.prompt) })[
+                    sortedScenes.indexOfFirst { it.id == sceneId }
+                ]
+
         val result = orchestrator.generateScene(
             scene = refreshedScene,
             workflow = storedWorkflow,
             negativePrompt = project.negativePrompt,
             width = project.resolutionWidth,
             height = project.resolutionHeight,
-            characterReferenceImagePath = project.characterReferenceImagePath
-        ) { statusText ->
-            setProgressAsync(workDataOf(KEY_STATUS_TEXT to statusText))
-        }
+            characterReferenceImagePath = scene.referenceImagePath ?: project.characterReferenceImagePath,
+            prompt = prompt,
+            onStatusUpdate = { statusText ->
+                setProgressAsync(workDataOf(KEY_STATUS_TEXT to statusText))
+            }
+        )
 
         return when (result) {
             is SceneGenerationResult.Success -> {

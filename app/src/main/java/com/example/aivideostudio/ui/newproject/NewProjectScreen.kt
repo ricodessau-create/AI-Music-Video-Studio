@@ -107,6 +107,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
             availableWorkflows = withContext(Dispatchers.IO) {
                 workflowRepository.listWorkflows(context)
             }
+            if (selectedWorkflow == null) selectedWorkflow = availableWorkflows.firstOrNull()
         }
     }
 
@@ -114,11 +115,12 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
         selectedSongUri = uri
     }
 
-    val referencePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
+    // Bis zu vier Figurenbilder, die zu einem Referenzblatt zusammengesetzt werden.
+    val referencePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) {
             coroutineScope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    val path = FileCopyUtils.copyImageNormalized(context, uri, "reference_image")
+                    val path = FileCopyUtils.createReferenceSheet(context, uris)
                     val preview = path?.let { decodePreview(it) }
                     Pair(path, preview)
                 }
@@ -162,7 +164,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                 Image(
                     bitmap = previewBitmap.asImageBitmap(),
                     contentDescription = "Vorschau Bild der Band oder des Interpreten",
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp)
@@ -170,7 +172,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
             }
 
             Button(onClick = { referencePickerLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (referenceImagePath == null) "Bild von Band / Interpret auswählen" else "Bild ändern")
+                Text(if (referenceImagePath == null) "Figurenbilder auswählen (bis zu 4)" else "Bild ändern")
             }
 
             if (referenceImagePath != null) {
@@ -189,7 +191,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                 if (renderMode == RenderMode.AIHORDE) {
                     "Im KI-Modus erzeugt AI Horde die Bilder aus deinem Text. Dieses Bild wird dabei nicht verwendet."
                 } else if (renderMode == RenderMode.COMFYUI) {
-                    "Das Bild wird als Startbild an den ComfyUI-Workflow übergeben. Für echte Bewegungen von Sänger und Band brauchst du einen Bild-zu-Video-Workflow mit dem Platzhalter {{REFERENCE_IMAGE_NAME}}."
+                    "Die Figuren aus diesen Bildern sollen im Video vorkommen. Am besten ganze Figur vor einfarbigem Hintergrund."
                 } else {
                     "Das Bild wird als Hauptmotiv verwendet und mit Kamerafahrten, Parallax und Beat-Bewegung animiert. Echte Körperbewegungen erzeugt nur der ComfyUI-Modus mit einem Bild-zu-Video-Workflow."
                 }
@@ -285,7 +287,7 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                 RadioButton(selected = renderMode == RenderMode.OFFLINE, onClick = { renderMode = RenderMode.OFFLINE })
                 Text("Offline Renderer", modifier = Modifier.padding(top = 12.dp, end = 16.dp))
                 RadioButton(selected = renderMode == RenderMode.COMFYUI, onClick = { renderMode = RenderMode.COMFYUI })
-                Text("ComfyUI KI", modifier = Modifier.padding(top = 12.dp))
+                Text("Echtes Video (ComfyUI-Server nötig)", modifier = Modifier.padding(top = 12.dp))
             }
 
             if (renderMode == RenderMode.AIHORDE) {
@@ -317,6 +319,8 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2
                 )
+
+                Text("Braucht einen laufenden ComfyUI-Server mit Grafikkarte und den Wan-VACE-Modellen. Je Clip sind mehrere Minuten Rechenzeit normal.")
 
                 if (availableWorkflows.isEmpty()) {
                     Text("Kein Workflow importiert. Workflows können nach Erstellung des Projekts in den Projekteinstellungen (Zahnrad-Symbol im Szeneneditor) importiert werden.")

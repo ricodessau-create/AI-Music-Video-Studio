@@ -493,6 +493,10 @@ class RenderWorker(
                 it.orderIndex
             }
 
+        val prompts =
+            ScenePromptBuilder(project.visualPrompt, project.globalVisualStyle, project.negativePrompt)
+                .videoPrompts(sortedScenes.map { ScenePromptBuilder.SceneInput(it.label, it.prompt) })
+
         for (
             (index, scene)
             in sortedScenes.withIndex()
@@ -560,8 +564,9 @@ class RenderWorker(
                     height =
                         project.resolutionHeight,
                     characterReferenceImagePath =
-                        referenceImagePath
-                ) { statusText ->
+                        referenceImagePath,
+                    prompt = prompts[index],
+                    onStatusUpdate = { statusText ->
                     val combinedLabel =
                         "$statusLabel – $statusText"
 
@@ -578,7 +583,8 @@ class RenderWorker(
                         combinedLabel,
                         progressPercent
                     )
-                }
+                    }
+                )
 
             when (result) {
                 is SceneGenerationResult.Success -> {
