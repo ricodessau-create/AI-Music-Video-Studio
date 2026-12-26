@@ -54,7 +54,7 @@ fun SceneEditorScreen(
     val scenes by viewModel.scenes.collectAsState()
     val project by viewModel.project.collectAsState()
     val renderModeName = project?.renderMode
-    val isAiMode = renderModeName == RenderMode.COMFYUI.name || renderModeName == RenderMode.HUGGINGFACE.name
+    val isAiMode = renderModeName == RenderMode.COMFYUI.name
 
     Scaffold(
         topBar = {

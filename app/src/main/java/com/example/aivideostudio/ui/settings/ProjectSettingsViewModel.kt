@@ -75,10 +75,7 @@ class ProjectSettingsViewModel(application: Application) : AndroidViewModel(appl
     fun saveSettings(
         renderMode: RenderMode,
         comfyUiBaseUrl: String?,
-        selectedWorkflowId: String?,
-        huggingFaceApiToken: String?,
-        huggingFaceModelId: String?,
-        huggingFaceSceneDurationSeconds: Double
+        selectedWorkflowId: String?
     ) {
         viewModelScope.launch {
             val currentProject = _project.value ?: return@launch
@@ -86,10 +83,7 @@ class ProjectSettingsViewModel(application: Application) : AndroidViewModel(appl
                 project = currentProject,
                 renderMode = renderMode,
                 comfyUiBaseUrl = comfyUiBaseUrl,
-                selectedWorkflowId = selectedWorkflowId,
-                huggingFaceApiToken = huggingFaceApiToken,
-                huggingFaceModelId = huggingFaceModelId,
-                huggingFaceSceneDurationSeconds = huggingFaceSceneDurationSeconds
+                selectedWorkflowId = selectedWorkflowId
             )
             _project.value = repository.getProject(currentProjectId)
         }

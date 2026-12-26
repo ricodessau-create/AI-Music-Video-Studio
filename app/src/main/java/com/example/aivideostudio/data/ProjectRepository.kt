@@ -31,10 +31,7 @@ class ProjectRepository(private val database: AppDatabase) {
         characterReferenceImagePath: String?,
         selectedWorkflowId: String?,
         manualGenre: SongGenre?,
-        detectedGenre: SongGenre,
-        huggingFaceApiToken: String? = null,
-        huggingFaceModelId: String? = null,
-        huggingFaceSceneDurationSeconds: Double = 6.0
+        detectedGenre: SongGenre
     ): String {
         val projectId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
@@ -56,9 +53,9 @@ class ProjectRepository(private val database: AppDatabase) {
             selectedWorkflowId = selectedWorkflowId,
             manualGenre = manualGenre?.name,
             detectedGenre = detectedGenre.name,
-            huggingFaceApiToken = huggingFaceApiToken,
-            huggingFaceModelId = huggingFaceModelId,
-            huggingFaceSceneDurationSeconds = huggingFaceSceneDurationSeconds,
+            huggingFaceApiToken = null,
+            huggingFaceModelId = null,
+            huggingFaceSceneDurationSeconds = 6.0,
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
         )
@@ -70,18 +67,15 @@ class ProjectRepository(private val database: AppDatabase) {
         project: ProjectEntity,
         renderMode: RenderMode,
         comfyUiBaseUrl: String?,
-        selectedWorkflowId: String?,
-        huggingFaceApiToken: String? = project.huggingFaceApiToken,
-        huggingFaceModelId: String? = project.huggingFaceModelId,
-        huggingFaceSceneDurationSeconds: Double = project.huggingFaceSceneDurationSeconds
+        selectedWorkflowId: String?
     ) {
         val updated = project.copy(
             renderMode = renderMode.name,
             comfyUiBaseUrl = comfyUiBaseUrl,
             selectedWorkflowId = selectedWorkflowId,
-            huggingFaceApiToken = huggingFaceApiToken,
-            huggingFaceModelId = huggingFaceModelId,
-            huggingFaceSceneDurationSeconds = huggingFaceSceneDurationSeconds,
+            huggingFaceApiToken = null,
+            huggingFaceModelId = null,
+            huggingFaceSceneDurationSeconds = 6.0,
             updatedAtEpochMillis = System.currentTimeMillis()
         )
         database.projectDao().upsertProject(updated)
