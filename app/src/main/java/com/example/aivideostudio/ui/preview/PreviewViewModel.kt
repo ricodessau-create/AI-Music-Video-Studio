@@ -1,5 +1,10 @@
 package com.example.aivideostudio.ui.preview
 
+import java.io.File
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.Flow
+import com.example.aivideostudio.data.SceneEntity
+import com.example.aivideostudio.di.ServiceLocator
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
@@ -24,6 +29,16 @@ sealed class PreviewUiState {
 }
 
 class PreviewViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = ServiceLocator.getProjectRepository(application)
+
+    /** Die zuletzt fertig erzeugte Szene, als Vorschau während des Renderns. */
+    fun latestScene(projectId: String): Flow<SceneEntity?> =
+        repository.observeScenes(projectId).map { scenes ->
+            scenes.sortedBy { it.orderIndex }.lastOrNull { scene ->
+                scene.generatedMediaPath?.let { File(it).exists() } == true
+            }
+        }
 
     private val workManager = WorkManager.getInstance(application)
 

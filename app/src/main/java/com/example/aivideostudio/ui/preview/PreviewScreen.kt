@@ -1,5 +1,17 @@
 package com.example.aivideostudio.ui.preview
 
+import com.example.aivideostudio.data.SceneEntity
+import com.example.aivideostudio.data.GeneratedMediaType
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.Image
+import android.widget.VideoView
+import android.graphics.BitmapFactory
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +39,9 @@ fun PreviewScreen(projectId: String, onBack: () -> Unit, viewModel: PreviewViewM
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
+    val latestScene by remember(projectId) { viewModel.latestScene(projectId) }
+        .collectAsState(initial = null)
+
     LaunchedEffect(projectId) {
         viewModel.startRender(projectId)
     }
@@ -36,7 +51,8 @@ fun PreviewScreen(projectId: String, onBack: () -> Unit, viewModel: PreviewViewM
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp),
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -52,6 +68,7 @@ fun PreviewScreen(projectId: String, onBack: () -> Unit, viewModel: PreviewViewM
                     )
                     Text("${currentState.percent}%")
                     Text("Das Rendern läuft im Hintergrund weiter, auch wenn du die App minimierst.")
+                    latestScene?.let { ScenePreview(it) }
                 }
                 is PreviewUiState.Failed -> {
                     Text(text = currentState.message)
@@ -89,5 +106,39 @@ fun PreviewScreen(projectId: String, onBack: () -> Unit, viewModel: PreviewViewM
                 Text("Zurück zum Storyboard")
             }
         }
+    }
+}
+
+@Composable
+private fun ScenePreview(scene: SceneEntity) {
+    val path = scene.generatedMediaPath ?: return
+    Text("Zuletzt fertig: Szene ${scene.orderIndex + 1} (${scene.label})")
+    val size = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+    if (scene.generatedMediaType == GeneratedMediaType.VIDEO.name) {
+        AndroidView(
+            modifier = size,
+            factory = { context ->
+                VideoView(context).apply {
+                    setOnPreparedListener { player ->
+                        player.isLooping = true
+                        player.setVolume(0f, 0f)
+                        start()
+                    }
+                    // Fehler still hinnehmen, die Vorschau ist nur eine Zugabe.
+                    setOnErrorListener { _, _, _ -> true }
+                }
+            },
+            update = { view ->
+                if (view.tag != path) {
+                    view.tag = path
+                    view.setVideoPath(path)
+                }
+            }
+        )
+    } else {
+        val bitmap = remember(path) {
+            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 2 })
+        }
+        bitmap?.let { Image(it.asImageBitmap(), contentDescription = "Szenenbild", modifier = size) }
     }
 }
