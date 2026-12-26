@@ -1,5 +1,9 @@
 package com.example.aivideostudio.ui.newproject
 
+import androidx.compose.material3.TextButton
+import com.example.aivideostudio.comfyui.ComfyUiSettings
+import com.example.aivideostudio.comfyui.ComfyUiConnectionConfig
+import com.example.aivideostudio.comfyui.ComfyUiClient
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -93,7 +97,9 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
     var selectedAspect by remember { mutableStateOf("16:9") }
     var hordeKey by remember { mutableStateOf(AiHordeSettings.savedKey(context)) }
     var renderMode by remember { mutableStateOf(RenderMode.AIHORDE) }
-    var comfyUiBaseUrl by remember { mutableStateOf("http://192.168.178.50:8188") }
+    var comfyUiBaseUrl by remember { mutableStateOf(ComfyUiSettings.load(context)) }
+    var connectionStatus by remember { mutableStateOf<String?>(null) }
+    val connectionScope = rememberCoroutineScope()
     var workflowExpanded by remember { mutableStateOf(false) }
     var availableWorkflows by remember { mutableStateOf<List<StoredWorkflow>>(emptyList()) }
     var selectedWorkflow by remember { mutableStateOf<StoredWorkflow?>(null) }
@@ -307,10 +313,27 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
             if (renderMode == RenderMode.COMFYUI) {
                 OutlinedTextField(
                     value = comfyUiBaseUrl,
-                    onValueChange = { comfyUiBaseUrl = it },
+                    onValueChange = {
+                        comfyUiBaseUrl = it
+                        connectionStatus = null
+                        ComfyUiSettings.save(context, it)
+                    },
                     label = { Text("ComfyUI-Server-Adresse") },
+                    placeholder = { Text("http://IP:Port") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                TextButton(onClick = {
+                    connectionStatus = "Verbindung wird geprüft ..."
+                    connectionScope.launch {
+                        val client = ComfyUiClient(ComfyUiConnectionConfig(comfyUiBaseUrl))
+                        connectionStatus = client.connectionError() ?: "Verbindung steht."
+                    }
+                }) {
+                    Text("Verbindung testen")
+                }
+                connectionStatus?.let { Text(it) }
 
                 OutlinedTextField(
                     value = negativePrompt,

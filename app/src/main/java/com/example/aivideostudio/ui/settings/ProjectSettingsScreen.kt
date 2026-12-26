@@ -56,7 +56,7 @@ fun ProjectSettingsScreen(
         mutableStateOf(project?.renderMode?.let { RenderMode.valueOf(it) } ?: RenderMode.OFFLINE)
     }
     var comfyUiBaseUrl by remember(project) {
-        mutableStateOf(project?.comfyUiBaseUrl ?: "http://192.168.178.50:8188")
+        mutableStateOf(project?.comfyUiBaseUrl ?: "")
     }
     var selectedWorkflowId by remember(project) {
         mutableStateOf(project?.selectedWorkflowId)

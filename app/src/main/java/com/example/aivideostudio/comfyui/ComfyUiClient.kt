@@ -19,13 +19,26 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
         .writeTimeout(config.timeoutSeconds, TimeUnit.SECONDS)
         .build()
 
-    suspend fun checkAvailability(): Boolean = withContext(Dispatchers.IO) {
+    private val quickClient = httpClient.newBuilder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    /** null = Server antwortet, sonst eine Meldung mit Adresse und echtem Grund. */
+    suspend fun connectionError(): String? = withContext(Dispatchers.IO) {
+        val address = ComfyUiAddress.normalize(config.baseUrl)
+        if (address.isBlank()) return@withContext "Keine ComfyUI-Server-Adresse eingetragen."
         try {
-            val url = buildUrl("/system_stats")
-            val request = Request.Builder().url(url).get().build()
-            httpClient.newCall(request).execute().use { response -> response.isSuccessful }
+            val request = Request.Builder().url(buildUrl("/system_stats")).get().build()
+            quickClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    null
+                } else {
+                    "ComfyUI unter $address antwortet mit Fehler ${response.code}."
+                }
+            }
         } catch (exception: Exception) {
-            false
+            "ComfyUI-Server nicht erreichbar: $address (${exception.message ?: exception.javaClass.simpleName})"
         }
     }
 
@@ -80,7 +93,9 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
                 }
             }
         } catch (exception: Exception) {
-            ComfyUiSubmitResult.Failure("ComfyUI-Server nicht erreichbar.")
+            ComfyUiSubmitResult.Failure(
+                "ComfyUI-Server nicht erreichbar: ${exception.message ?: exception.javaClass.simpleName}"
+            )
         }
     }
 
@@ -147,8 +162,7 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
     }
 
     private fun buildUrl(path: String): String {
-        val trimmedBase = config.baseUrl.trimEnd('/')
-        return "$trimmedBase$path"
+        return ComfyUiAddress.normalize(config.baseUrl) + path
     }
 
     private fun extractStringField(rawJson: String, fieldName: String): String {

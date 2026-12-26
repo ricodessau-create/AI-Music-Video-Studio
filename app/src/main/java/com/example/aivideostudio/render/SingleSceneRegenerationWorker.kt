@@ -55,10 +55,10 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
         repository.markSceneGenerating(refreshedScene)
 
         val orchestrator = SceneGenerationOrchestrator(applicationContext, comfyUiBaseUrl)
-        val isAvailable = orchestrator.checkConnection()
-        if (!isAvailable) {
-            repository.markSceneFailed(refreshedScene, "ComfyUI-Server nicht erreichbar.")
-            return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "ComfyUI-Server nicht erreichbar."))
+        val connectionError = orchestrator.connectionError()
+        if (connectionError != null) {
+            repository.markSceneFailed(refreshedScene, connectionError)
+            return Result.failure(workDataOf(KEY_ERROR_MESSAGE to connectionError))
         }
 
         val sortedScenes = scenes.sortedBy { it.orderIndex }

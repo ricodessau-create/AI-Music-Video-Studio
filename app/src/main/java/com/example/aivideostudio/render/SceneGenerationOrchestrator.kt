@@ -39,8 +39,8 @@ class SceneGenerationOrchestrator(
     private val parameterFiller = WorkflowParameterFiller()
     private val client = ComfyUiClient(ComfyUiConnectionConfig(baseUrl = comfyUiBaseUrl))
 
-    suspend fun checkConnection(): Boolean {
-        return client.checkAvailability()
+    suspend fun connectionError(): String? {
+        return client.connectionError()
     }
 
     suspend fun generateScene(
@@ -57,9 +57,8 @@ class SceneGenerationOrchestrator(
         val (targetWidth, targetHeight) =
             if (isVideo) VideoSize.forOutput(width, height) else width to height
         onStatusUpdate("Verbindung wird geprüft")
-        val isAvailable = client.checkAvailability()
-        if (!isAvailable) {
-            return SceneGenerationResult.Failure("ComfyUI-Server nicht erreichbar.")
+        client.connectionError()?.let {
+            return SceneGenerationResult.Failure(it)
         }
 
         val rawWorkflowJson = workflowRepository.loadWorkflowRawJson(context, workflow)

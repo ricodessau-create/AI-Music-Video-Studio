@@ -482,10 +482,8 @@ class RenderWorker(
                 comfyUiBaseUrl
             )
 
-        if (!orchestrator.checkConnection()) {
-            throw IllegalStateException(
-                "ComfyUI-Server nicht erreichbar."
-            )
+        orchestrator.connectionError()?.let {
+            throw IllegalStateException(it)
         }
 
         val sortedScenes =

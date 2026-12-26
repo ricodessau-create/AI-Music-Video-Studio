@@ -1,5 +1,6 @@
 package com.example.aivideostudio.horde
 
+import com.example.aivideostudio.comfyui.ComfyUiAddress
 import com.example.aivideostudio.comfyui.ComfyUiHistory
 import com.example.aivideostudio.comfyui.ComfyUiPollResult
 import com.example.aivideostudio.comfyui.VideoSize
@@ -47,5 +48,13 @@ class ComfyUiTest {
             assertFalse(filled.contains("{{"))
             Json.parseToJsonElement(filled)
         }
+    }
+
+    @Test
+    fun addressIsNormalized() {
+        assertEquals("http://38.0.0.1:31355", ComfyUiAddress.normalize(" 38.0.0.1:31355/ "))
+        assertEquals("http://38.0.0.1:31355", ComfyUiAddress.normalize("http://38.0.0.1:31355/?workflow=x#y"))
+        assertEquals("https://example.org/comfy", ComfyUiAddress.normalize("https://example.org/comfy/"))
+        assertEquals("", ComfyUiAddress.normalize("   "))
     }
 }
