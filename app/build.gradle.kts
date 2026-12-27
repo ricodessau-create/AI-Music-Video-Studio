@@ -97,3 +97,5 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+android.testOptions.unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
