@@ -1,16 +1,13 @@
 package com.example.aivideostudio.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
@@ -33,15 +30,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.aivideostudio.R
+import com.example.aivideostudio.ui.components.AppMark
 import com.example.aivideostudio.ui.components.GradientButton
 import com.example.aivideostudio.ui.editor.SceneEditorScreen
 import com.example.aivideostudio.ui.help.HelpScreen
@@ -150,10 +145,7 @@ fun StudioDrawer(route: String?, onSelect: (String) -> Unit) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))) {
-                    Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.size(56.dp))
-                    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(56.dp))
-                }
+                AppMark(56.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Music Video Studio", style = MaterialTheme.typography.titleMedium)
@@ -180,7 +172,7 @@ fun StudioDrawer(route: String?, onSelect: (String) -> Unit) {
                     onClick = { onSelect(target) },
                     colors = NavigationDrawerItemDefaults.colors(
                         unselectedContainerColor = Andromeda.Panel,
-                        selectedContainerColor = Andromeda.PanelLight,
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         selectedIconColor = Andromeda.Cyan,
                         unselectedIconColor = Andromeda.Muted
                     )

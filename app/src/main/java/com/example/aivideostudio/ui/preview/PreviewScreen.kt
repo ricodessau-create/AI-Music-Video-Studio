@@ -103,7 +103,7 @@ fun PreviewContent(
                 }
                 is PreviewUiState.Completed -> Panel(title = "Dein Video ist fertig") {
                     GradientButton("Abspielen", { onPlay(uiState.outputPath) }, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow)
-                    GradientButton("Herunterladen", onOpenVideos, Modifier.fillMaxWidth(), icon = Icons.Filled.Download)
+                    GradientButton("Zu meinen Videos", onOpenVideos, Modifier.fillMaxWidth(), icon = Icons.Filled.Download)
                     OutlinedButton(onClick = { onShare(uiState.outputPath) }, modifier = Modifier.fillMaxWidth()) {
                         Text("Teilen")
                     }

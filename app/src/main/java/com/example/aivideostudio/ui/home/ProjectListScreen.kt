@@ -43,6 +43,7 @@ import com.example.aivideostudio.data.RenderMode
 import com.example.aivideostudio.ui.components.ConfirmDelete
 import com.example.aivideostudio.ui.components.EmptyState
 import com.example.aivideostudio.ui.components.GradientButton
+import com.example.aivideostudio.ui.components.Hero
 import com.example.aivideostudio.ui.components.Hint
 import com.example.aivideostudio.ui.components.Panel
 import com.example.aivideostudio.ui.components.StudioScaffold
@@ -89,6 +90,7 @@ fun ProjectListContent(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item { Hero() }
                 items(projects, key = { it.id }) { project ->
                     Panel(Modifier.clickable { onOpen(project.id) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

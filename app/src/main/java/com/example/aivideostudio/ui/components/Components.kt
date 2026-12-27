@@ -1,6 +1,11 @@
 package com.example.aivideostudio.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import com.example.aivideostudio.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -114,6 +119,31 @@ fun Panel(modifier: Modifier = Modifier, title: String? = null, content: @Compos
             if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
+    }
+}
+
+/** Das App-Icon, so zugeschnitten wie auf dem Startbildschirm. */
+@Composable
+fun AppMark(size: Dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))
+    }
+}
+
+/** Großer Kopfbereich der Startseite. */
+@Composable
+fun Hero(modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Andromeda.Action).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Aus deinem Song wird ein Film", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text("Figuren hochladen, Geschichte schreiben, fertig.", color = Color.White.copy(alpha = 0.85f))
+        }
+        Spacer(Modifier.width(14.dp))
+        AppMark(84.dp)
     }
 }
 
