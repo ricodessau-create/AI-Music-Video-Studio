@@ -51,6 +51,14 @@ object LyricAligner {
                 j--
             }
         }
+        // Ein Teil mit Text beginnt erst, wenn gesungen wird: Stille davor gehört zum vorigen Teil.
+        for (k in 1 until s) {
+            if (sections[k].lines.isEmpty()) continue
+            var first = (starts[k] / windowSeconds).toInt()
+            val end = if (k + 1 < s) (starts[k + 1] / windowSeconds).toInt() else n
+            while (first + 1 < end && trigrams(heard[first]).isEmpty()) first++
+            starts[k] = first * windowSeconds
+        }
         return starts.toList()
     }
 
