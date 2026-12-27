@@ -85,6 +85,38 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
         }
     }
 
+    /** Ist diese Modelldatei auf dem Server vorhanden? */
+    suspend fun hasTextModel(name: String): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(buildUrl("/object_info/CLIPLoader")).get().build()
+        quickClient.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "ComfyUI antwortet mit Fehler ${response.code}." }
+            response.body?.string().orEmpty().contains("\"$name\"")
+        }
+    }
+
+    /** Schickt einen Text-Workflow ab und wartet auf die Antwort. */
+    suspend fun runForText(workflowJson: String): String {
+        val id = when (val submitted = submitWorkflow(workflowJson)) {
+            is ComfyUiSubmitResult.Success -> submitted.promptId
+            is ComfyUiSubmitResult.Failure -> error(submitted.message)
+        }
+        repeat(450) {
+            val text = withContext(Dispatchers.IO) {
+                try {
+                    val request = Request.Builder().url(buildUrl("/history/$id")).get().build()
+                    httpClient.newCall(request).execute().use { response ->
+                        if (response.isSuccessful) response.body?.string() else null
+                    }
+                } catch (_: java.io.IOException) {
+                    null
+                }
+            }?.let { ComfyUiHistory.parseText(it, id) }
+            if (text != null) return text
+            kotlinx.coroutines.delay(2000)
+        }
+        error("ComfyUI hat nicht geantwortet.")
+    }
+
     suspend fun submitWorkflow(workflowJson: String): ComfyUiSubmitResult = withContext(Dispatchers.IO) {
         try {
             val url = buildUrl("/prompt")

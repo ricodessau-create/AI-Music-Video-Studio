@@ -77,6 +77,7 @@ fun SceneEditorScreen(
 
     StoryboardContent(
         rendering = rendering,
+        director = { if (project?.renderMode == RenderMode.COMFYUI.name) DirectorPanel(projectId, rendering) },
         title = project?.name ?: "Drehbuch",
         mode = project?.renderMode,
         scenes = scenes.sortedBy { it.orderIndex },
@@ -133,7 +134,8 @@ fun StoryboardContent(
     onSettings: () -> Unit,
     onCreateVideo: () -> Unit,
     actions: (SceneEntity) -> SceneActions,
-    rendering: Boolean = false
+    rendering: Boolean = false,
+    director: @Composable () -> Unit = {}
 ) {
     val isVideo = mode == RenderMode.COMFYUI.name
     StudioScaffold(
@@ -174,6 +176,7 @@ fun StoryboardContent(
                     }
                 }
             }
+            item { director() }
             itemsIndexed(scenes, key = { _, scene -> scene.id }) { index, scene ->
                 SceneCard(index + 1, scene, isVideo, actions(scene))
             }
@@ -188,7 +191,7 @@ private fun SceneCard(number: Int, scene: SceneEntity, isVideo: Boolean, actions
     }
     var menu by remember { mutableStateOf(false) }
     // Eigener Zustand, damit der Cursor beim Speichern nicht springt.
-    var text by remember(scene.id) { mutableStateOf(scene.prompt) }
+    var text by remember(scene.id, scene.label) { mutableStateOf(scene.prompt) }
     val image = if (isVideo) scene.referenceImagePath else scene.backgroundImagePath
 
     Panel {

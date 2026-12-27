@@ -42,6 +42,23 @@ object ComfyUiHistory {
         )
     }
 
+    /** Text aus "Preview as Text"; null = noch nicht fertig. */
+    fun parseText(body: String, promptId: String): String? {
+        val entry = try {
+            (Json.parseToJsonElement(body) as? JsonObject)?.get(promptId) as? JsonObject
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val status = entry["status"] as? JsonObject
+        if (status?.get("status_str")?.jsonPrimitive?.contentOrNull == "error") {
+            throw IllegalStateException("ComfyUI-Fehler: " + errorMessage(status))
+        }
+        val outputs = entry["outputs"] as? JsonObject ?: return null
+        return outputs.values.filterIsInstance<JsonObject>()
+            .mapNotNull { (it["text"] as? JsonArray)?.firstOrNull()?.jsonPrimitive?.contentOrNull }
+            .firstOrNull()
+    }
+
     private fun errorMessage(status: JsonObject): String {
         val messages = status["messages"] as? JsonArray ?: return "unbekannt"
         return messages.filterIsInstance<JsonArray>()
