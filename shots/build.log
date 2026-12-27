@@ -1,0 +1,61 @@
+
+Welcome to Gradle 8.7!
+
+Here are the highlights of this release:
+ - Compiling and testing with Java 22
+ - Cacheable Groovy script compilation
+ - New methods in lazy collection properties
+
+For more details see https://docs.gradle.org/8.7/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugResValues
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :app:kspDebugKotlin
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/render/PcmToAacEncoder.kt:33:13 Variable 'chunkByteSize' is never used
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/render/PcmToAacEncoder.kt:34:13 Variable 'ptsIncrementUs' is never used
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/render/RenderWorker.kt:249:39 Variable 'lastProgressPercent' initializer is redundant
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/render/RenderWorker.kt:250:43 Variable 'failureMessage' initializer is redundant
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/render/RenderWorker.kt:251:39 Variable 'outputPath' initializer is redundant
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/render/VideoEncoder.kt:519:25 The value 'true' assigned to 'var eosReached: Boolean defined in com.example.aivideostudio.render.VideoEncoder.drainEncoder' is never used
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/storyboard/StoryboardGenerator.kt:16:9 Parameter 'globalVisualStyle' is never used
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/storyboard/StoryboardGenerator.kt:17:9 Parameter 'genre' is never used
+w: file:///home/runner/work/AI-Music-Video-Studio/AI-Music-Video-Studio/app/src/main/java/com/example/aivideostudio/ui/preview/PreviewViewModel.kt:76:41 Unnecessary safe call on a non-null receiver of type List<WorkInfo>
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:kspDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+
+BUILD SUCCESSFUL in 2m 35s
+30 actionable tasks: 30 executed
