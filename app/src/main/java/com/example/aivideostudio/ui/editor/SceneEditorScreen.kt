@@ -1,5 +1,8 @@
 package com.example.aivideostudio.ui.editor
 
+import kotlinx.coroutines.flow.map
+import androidx.work.WorkManager
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +69,14 @@ fun SceneEditorScreen(
     val scenes by viewModel.scenes.collectAsState()
     val project by viewModel.project.collectAsState()
 
+    // Nur wenn wirklich ein Rendern läuft: sonst würde das Antippen eins starten.
+    val rendering by remember(projectId) {
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("render_job_$projectId")
+            .map { infos -> infos.any { !it.state.isFinished } }
+    }.collectAsState(initial = false)
+
     StoryboardContent(
+        rendering = rendering,
         title = project?.name ?: "Drehbuch",
         mode = project?.renderMode,
         scenes = scenes.sortedBy { it.orderIndex },
@@ -122,7 +132,8 @@ fun StoryboardContent(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onCreateVideo: () -> Unit,
-    actions: (SceneEntity) -> SceneActions
+    actions: (SceneEntity) -> SceneActions,
+    rendering: Boolean = false
 ) {
     val isVideo = mode == RenderMode.COMFYUI.name
     StudioScaffold(
@@ -145,13 +156,20 @@ fun StoryboardContent(
         ) {
             item {
                 val done = scenes.count { it.generationStatus == GenerationStatus.GENERATED.name }
-                Column {
+                Column(Modifier.fillMaxWidth().clickable(enabled = rendering, onClick = onCreateVideo)) {
                     Text("Drehbuch", style = MaterialTheme.typography.headlineMedium)
                     Hint(if (isVideo) "$done von ${scenes.size} Szenen fertig" else "${scenes.size} Szenen")
                     if (isVideo && scenes.isNotEmpty()) {
                         LinearProgressIndicator(
                             progress = { done.toFloat() / scenes.size },
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        )
+                    }
+                    if (rendering) {
+                        Text(
+                            "Video wird erstellt. Hier tippen für den Fortschritt.",
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
                 }
