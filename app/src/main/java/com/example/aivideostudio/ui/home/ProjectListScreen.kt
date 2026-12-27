@@ -39,7 +39,7 @@ fun ProjectListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("AI Music Video Studio") })
+            TopAppBar(title = { Text("Music Video Studio") })
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onCreateNewProject) {
