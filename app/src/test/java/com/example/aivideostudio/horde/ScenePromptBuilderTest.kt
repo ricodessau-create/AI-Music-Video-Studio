@@ -1,5 +1,7 @@
 package com.example.aivideostudio.horde
 
+import com.example.aivideostudio.comfyui.VideoSize
+import com.example.aivideostudio.storyboard.StoryboardGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,16 +30,26 @@ class ScenePromptBuilderTest {
         ScenePromptBuilder.SceneInput(label, prompt)
 
     @Test
-    fun eachSectionGetsItsParagraphAndTheCharacter() {
-        val prompts = builder.build(
-            listOf(scene("Intro"), scene("Verse"), scene("Pre-Chorus"), scene("Chorus"), scene("Verse"), scene("Chorus"))
-        )
-        assertTrue(prompts[0].contains("frozen landscape"))
-        assertTrue(prompts[1].contains("walks through a forest"))
-        assertTrue(prompts[2].contains("soldiers appear"))
-        assertTrue(prompts[3].contains("stands on a cliff"))
-        assertTrue(prompts[5].contains("reveals the community"))
+    fun scenesFollowTheTextInOrderWithTheCharacter() {
+        val prompts = builder.build(List(5) { scene("Chorus") })
+        val expected = listOf("frozen landscape", "walks through a forest", "soldiers appear", "stands on a cliff", "reveals the community")
+        expected.forEachIndexed { index, text -> assertTrue(prompts[index].contains(text)) }
         assertTrue(prompts.all { it.contains("Freja Varg") && it.contains("### blurry") })
+    }
+
+    @Test
+    fun videoScenesWithTheSameTextGetDifferentShots() {
+        val prompts = builder.videoPrompts(List(15) { scene("Verse") })
+        assertEquals(prompts.size, prompts.distinct().size)
+    }
+
+    @Test
+    fun noSceneIsLongerThanAClip() {
+        val bars = List(200) { it * 1.86 }
+        val cuts = StoryboardGenerator.boundaries(270.0, bars, 5.0)
+        val lengths = cuts.zipWithNext { a, b -> b - a }
+        assertTrue(lengths.all { it <= 5.0001 && it >= 1.999 })
+        assertTrue(lengths.all { VideoSize.framesFor(it) / VideoSize.FPS.toDouble() >= it - 0.001 })
     }
 
     @Test

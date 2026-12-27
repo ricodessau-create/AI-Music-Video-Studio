@@ -71,6 +71,7 @@ class SceneFrameRenderer(
         audioAmplitude: Float,
         backgroundKey: String?,
         aiFrameOverride: Bitmap? = null,
+        aiFrameIsVideo: Boolean = false,
         beat: BeatState
     ): Bitmap {
         val outputBitmap =
@@ -82,6 +83,12 @@ class SceneFrameRenderer(
 
         val canvas =
             Canvas(outputBitmap)
+
+        // KI-Videos bleiben unverändert: keine Effekte, kein Wackeln, harte Schnitte.
+        if (aiFrameOverride != null && aiFrameIsVideo) {
+            drawAiFrameWithMotion(canvas, aiFrameOverride, CameraState(0f, 0f, 1f))
+            return outputBitmap
+        }
 
         frameIndex++
 
@@ -101,16 +108,17 @@ class SceneFrameRenderer(
             visualParameters
         )
 
+        val hasPicture =
+            aiFrameOverride != null ||
+                (!backgroundKey.isNullOrBlank() && bitmapPool.containsKey(backgroundKey))
+
         if (aiFrameOverride != null) {
             drawAiFrameWithMotion(
                 canvas,
                 aiFrameOverride,
                 performanceState
             )
-        } else if (
-            !backgroundKey.isNullOrBlank() &&
-            bitmapPool.containsKey(backgroundKey)
-        ) {
+        } else if (hasPicture) {
             drawParallaxLayers(
                 canvas,
                 parallaxEngine,
@@ -128,32 +136,27 @@ class SceneFrameRenderer(
             )
         }
 
-        if (visualParameters.hasRain) {
-            backdrop.drawRain(canvas, beat.time)
+        // Partikel, Regen, Blitz und Runen nur auf gezeichneten Kulissen, nie über Bildern.
+        if (!hasPicture) {
+            if (visualParameters.hasRain) {
+                backdrop.drawRain(canvas, beat.time)
+            }
+            drawParticles(canvas, particleSnapshots)
         }
-
-        drawParticles(
-            canvas,
-            particleSnapshots
-        )
 
         drawVignette(canvas)
 
-        if (audioAmplitude > 0.6f) {
-            drawBassPulseOverlay(
-                canvas,
-                audioAmplitude
-            )
-        }
-
-        if (visualParameters.hasRuneOverlay) {
-            drawRuneOverlay(canvas)
-        }
-
-        drawFilmGrain(canvas)
-
-        if (visualParameters.hasLightning) {
-            backdrop.drawLightning(canvas, beat)
+        if (!hasPicture) {
+            if (audioAmplitude > 0.6f) {
+                drawBassPulseOverlay(canvas, audioAmplitude)
+            }
+            if (visualParameters.hasRuneOverlay) {
+                drawRuneOverlay(canvas)
+            }
+            drawFilmGrain(canvas)
+            if (visualParameters.hasLightning) {
+                backdrop.drawLightning(canvas, beat)
+            }
         }
 
         // Kurzes Einblenden beim Szenenwechsel

@@ -482,8 +482,17 @@ class RenderWorker(
                 comfyUiBaseUrl
             )
 
-        orchestrator.connectionError()?.let {
-            throw IllegalStateException(it)
+        // Sind alle Szenen fertig, wird ohne Server neu zusammengesetzt.
+        val needsServer =
+            scenes.any { scene ->
+                scene.generationStatus != GenerationStatus.GENERATED.name ||
+                    scene.generatedMediaPath?.let { File(it).exists() } != true
+            }
+
+        if (needsServer) {
+            orchestrator.connectionError()?.let {
+                throw IllegalStateException(it)
+            }
         }
 
         val sortedScenes =

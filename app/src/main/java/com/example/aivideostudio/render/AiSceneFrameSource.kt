@@ -62,7 +62,8 @@ class AiSceneFrameSource(
     }
 
     fun getFrameBitmapAtSceneProgress(
-        sceneProgress: Float
+        sceneProgress: Float,
+        sceneDurationSeconds: Double
     ): Bitmap? {
         return when (mediaType) {
             GeneratedMediaType.IMAGE -> {
@@ -93,10 +94,14 @@ class AiSceneFrameSource(
                         1f
                     )
 
+                // In Originalgeschwindigkeit abspielen; nur zu kurze Clips werden gedehnt.
+                val playedMicros =
+                    minOf(videoDurationMicros, (sceneDurationSeconds * 1_000_000).toLong())
+
                 val timestamp =
                     (
                         progress *
-                            videoDurationMicros
+                            playedMicros
                         ).toLong()
                             .coerceIn(
                                 0L,

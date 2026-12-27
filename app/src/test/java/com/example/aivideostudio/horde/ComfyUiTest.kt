@@ -38,7 +38,7 @@ class ComfyUiTest {
 
     @Test
     fun builtInWorkflowsBecomeValidJson() {
-        for (name in listOf("wan_vace_14b.json", "wan_vace_1_3b.json")) {
+        for (name in listOf("wan_vace_14b.json", "wan_vace_1_3b.json", "wan_vace_14b_quality.json", "wan_vace_1_3b_quality.json")) {
             val raw = File("src/main/assets/workflows/$name").readText()
             val (width, height) = VideoSize.forOutput(1920, 1080)
             val filled = WorkflowParameterFiller().fill(

@@ -9,6 +9,7 @@ import com.example.aivideostudio.data.AppDatabase
 import com.example.aivideostudio.data.ProjectRepository
 import com.example.aivideostudio.data.RenderMode
 import com.example.aivideostudio.horde.ScenePromptBuilder
+import com.example.aivideostudio.util.RenderErrorLogger
 
 class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
 
@@ -53,6 +54,12 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
         repository.resetSceneForRegeneration(scene, if (useNewSeed) newSeed else null)
         val refreshedScene = scene.copy(seed = newSeed)
         repository.markSceneGenerating(refreshedScene)
+
+        try {
+            setForeground(RenderNotifications.buildForegroundInfo(applicationContext, "Szene wird neu erzeugt", 0))
+        } catch (exception: Exception) {
+            RenderErrorLogger.logRenderFailure(applicationContext, exception, "Vordergrunddienst für Einzelszene")
+        }
 
         val orchestrator = SceneGenerationOrchestrator(applicationContext, comfyUiBaseUrl)
         val connectionError = orchestrator.connectionError()

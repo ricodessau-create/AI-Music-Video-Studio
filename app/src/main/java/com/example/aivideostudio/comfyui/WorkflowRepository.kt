@@ -27,8 +27,10 @@ class WorkflowRepository {
         )
 
         val BUILT_IN = listOf(
-            builtIn("builtin_wan_vace_14b", "Eingebaut: Wan VACE 14B (sehr starke Grafikkarte)", "wan_vace_14b.json"),
-            builtIn("builtin_wan_vace_1_3b", "Eingebaut: Wan VACE 1.3B (kleinere Grafikkarte)", "wan_vace_1_3b.json")
+            builtIn("builtin_wan_vace_14b_quality", "Qualität: Wan VACE 14B (sehr starke Grafikkarte, langsam)", "wan_vace_14b_quality.json"),
+            builtIn("builtin_wan_vace_1_3b_quality", "Qualität: Wan VACE 1.3B (kleinere Grafikkarte, langsam)", "wan_vace_1_3b_quality.json"),
+            builtIn("builtin_wan_vace_14b", "Schnellvorschau: Wan VACE 14B", "wan_vace_14b.json"),
+            builtIn("builtin_wan_vace_1_3b", "Schnellvorschau: Wan VACE 1.3B", "wan_vace_1_3b.json")
         )
     }
 

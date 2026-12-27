@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.aivideostudio.data.GeneratedMediaType
+import com.example.aivideostudio.data.GenerationStatus
 import com.example.aivideostudio.data.ProjectEntity
 import com.example.aivideostudio.data.SceneEntity
 import com.example.aivideostudio.data.saveScenesRaw
@@ -42,8 +44,16 @@ class SceneEditorViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    /** Text oder Vorlage geändert: der alte Clip passt nicht mehr. */
+    private fun SceneEntity.outdated() = copy(
+        generationStatus = GenerationStatus.NOT_GENERATED.name,
+        generatedMediaPath = null,
+        generatedMediaType = GeneratedMediaType.NONE.name,
+        generationErrorMessage = null
+    )
+
     fun updateScenePrompt(scene: SceneEntity, newPrompt: String) {
-        viewModelScope.launch { repository.updateScene(scene.copy(prompt = newPrompt)) }
+        viewModelScope.launch { repository.updateScene(scene.copy(prompt = newPrompt).outdated()) }
     }
 
     fun updateSceneBackgroundImage(scene: SceneEntity, imagePath: String) {
@@ -55,11 +65,11 @@ class SceneEditorViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun updateSceneReferenceImage(scene: SceneEntity, imagePath: String) {
-        viewModelScope.launch { repository.updateScene(scene.copy(referenceImagePath = imagePath)) }
+        viewModelScope.launch { repository.updateScene(scene.copy(referenceImagePath = imagePath).outdated()) }
     }
 
     fun clearSceneReferenceImage(scene: SceneEntity) {
-        viewModelScope.launch { repository.updateScene(scene.copy(referenceImagePath = null)) }
+        viewModelScope.launch { repository.updateScene(scene.copy(referenceImagePath = null).outdated()) }
     }
 
     fun updateSceneTiming(scene: SceneEntity, startTime: Double, endTime: Double) {

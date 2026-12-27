@@ -190,7 +190,8 @@ class VideoRenderPipeline(
 
                 val aiFrame =
                     aiSource?.getFrameBitmapAtSceneProgress(
-                        sceneProgress
+                        sceneProgress,
+                        sceneDuration
                     )
 
                 val hasGeneratedVideo =
@@ -304,6 +305,8 @@ class VideoRenderPipeline(
                             backgroundKey,
                         aiFrameOverride =
                             aiFrame,
+                        aiFrameIsVideo =
+                            hasGeneratedVideo,
                         beat =
                             BeatState(
                                 time = timeSeconds.toFloat(),

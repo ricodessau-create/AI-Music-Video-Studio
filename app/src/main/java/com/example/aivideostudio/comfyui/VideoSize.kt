@@ -5,6 +5,12 @@ object VideoSize {
     const val FRAMES = 81
     const val FPS = 16
 
+    /** Bilderzahl passend zur Szenenlänge (Wan braucht 4n+1, höchstens [FRAMES]). */
+    fun framesFor(durationSeconds: Double): Int {
+        val wanted = kotlin.math.ceil(durationSeconds * FPS).toInt().coerceIn(17, FRAMES)
+        return minOf(FRAMES, (wanted - 1 + 3) / 4 * 4 + 1)
+    }
+
     fun forOutput(width: Int, height: Int): Pair<Int, Int> {
         val ratio = width.toFloat() / height.coerceAtLeast(1)
         return when {

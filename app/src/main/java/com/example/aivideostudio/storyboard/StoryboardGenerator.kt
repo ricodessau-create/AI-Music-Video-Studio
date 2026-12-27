@@ -22,7 +22,7 @@ class StoryboardGenerator {
 
         val boundaries = buildSceneBoundaries(
             audioFeatures = audioFeatures,
-            targetSceneDurationSeconds = 6.0
+            targetSceneDurationSeconds = 5.0
         )
 
         if (boundaries.size < 2) {
@@ -103,53 +103,11 @@ class StoryboardGenerator {
     private fun buildSceneBoundaries(
         audioFeatures: AudioFeatures,
         targetSceneDurationSeconds: Double
-    ): List<Double> {
-        val duration = audioFeatures.durationSeconds
-        val boundaries = ArrayList<Double>()
-
-        boundaries.add(0.0)
-
-        val bars = audioFeatures.barTimestamps
-
-        if (bars.size >= 2) {
-            var lastBoundary = 0.0
-
-            for (barTime in bars) {
-                if (barTime <= 0.0 || barTime >= duration) {
-                    continue
-                }
-
-                if (barTime - lastBoundary >= targetSceneDurationSeconds) {
-                    boundaries.add(barTime)
-                    lastBoundary = barTime
-                }
-            }
-        }
-
-        if (boundaries.last() < duration) {
-            boundaries.add(duration)
-        }
-
-        if (boundaries.size < 2) {
-            var current = 0.0
-
-            while (current < duration) {
-                boundaries.add(
-                    minOf(
-                        current + targetSceneDurationSeconds,
-                        duration
-                    )
-                )
-
-                current += targetSceneDurationSeconds
-            }
-        }
-
-        return boundaries
-            .distinct()
-            .sorted()
-            .filter { it in 0.0..duration }
-    }
+    ): List<Double> = boundaries(
+        audioFeatures.durationSeconds,
+        audioFeatures.barTimestamps,
+        targetSceneDurationSeconds
+    )
 
     private fun determineSectionLabel(
         index: Int,
@@ -352,5 +310,23 @@ class StoryboardGenerator {
             1L,
             hash * 31L + sceneIndex.toLong()
         )
+    }
+
+    companion object {
+        private const val MIN_SCENE_SECONDS = 2.0
+
+        /** Schnitte möglichst auf Taktanfängen; keine Szene ist länger als [maxSeconds]. */
+        fun boundaries(duration: Double, bars: List<Double>, maxSeconds: Double): List<Double> {
+            val result = arrayListOf(0.0)
+            var last = 0.0
+            while (duration - last > maxSeconds) {
+                val latest = minOf(last + maxSeconds, duration - MIN_SCENE_SECONDS)
+                val bar = bars.filter { it >= last + MIN_SCENE_SECONDS && it <= latest }.maxOrNull()
+                last = bar ?: latest
+                result.add(last)
+            }
+            result.add(duration)
+            return result
+        }
     }
 }

@@ -1,19 +1,21 @@
 package com.example.aivideostudio.horde
 
+import com.example.aivideostudio.storyboard.StoryScript
+
 /**
  * Macht aus einer langen Videobeschreibung kurze Bildprompts je Szene.
  * Bildmodelle beachten nur wenig Text, deshalb bekommt jede Szene nur den
  * passenden Absatz, die Hauptfigur und den Stil.
  */
 class ScenePromptBuilder(
-    visualPrompt: String,
+    private val description: String,
     private val globalStyle: String,
     private val negativePrompt: String
 ) {
 
     data class SceneInput(val label: String, val prompt: String)
 
-    private val paragraphs: List<String> = visualPrompt
+    private val paragraphs: List<String> = description
         .split(Regex("\\r?\\n"))
         .map { it.trim() }
         .filter { it.isNotEmpty() }
@@ -54,22 +56,13 @@ class ScenePromptBuilder(
 
     /** Der zur Szene gehörende Teil der Beschreibung, ohne Figur und Stil. */
     fun actions(scenes: List<SceneInput>): List<String> {
-        val runsPerLabel = HashMap<String, Int>()
-        var previousLabel: String? = null
-        val occurrences = scenes.map { scene ->
-            if (scene.label != previousLabel) {
-                runsPerLabel[scene.label] = (runsPerLabel[scene.label] ?: 0) + 1
-                previousLabel = scene.label
-            }
-            (runsPerLabel[scene.label] ?: 1) - 1
-        }
-
+        val story = StoryScript.assign(description, scenes.size)
         return scenes.mapIndexed { index, scene ->
             if (scene.prompt.isNotBlank() && !scene.prompt.contains(AUTO_PROMPT_MARKER)) {
-                // Vom Nutzer selbst geschriebener Szenen-Prompt
+                // Szenentext aus dem Drehbuch oder vom Nutzer
                 clip(scene.prompt, 400)
             } else {
-                sectionText(scene.label, occurrences[index], runsPerLabel[scene.label] ?: 1)
+                clip(story[index], 400)
             }
         }
     }
@@ -77,7 +70,11 @@ class ScenePromptBuilder(
     /** Prompts für Videomodelle: je Szene Handlung, Figur, Stil und Bewegung. */
     fun videoPrompts(scenes: List<SceneInput>): List<String> =
         actions(scenes).mapIndexed { index, action ->
-            listOf(action, character, style, CAMERA_MOVES[index % CAMERA_MOVES.size], "natural motion")
+            val ownCamera = OWN_CAMERA.containsMatchIn(action)
+            listOf(
+                if (ownCamera) "" else VIDEO_SHOTS[index % VIDEO_SHOTS.size],
+                action, character, style, "natural motion"
+            )
                 .filter { it.isNotBlank() }
                 .joinToString(", ")
         }
@@ -90,26 +87,6 @@ class ScenePromptBuilder(
             .filter { it.isNotBlank() }
             .joinToString(", ")
         return "$positive ### $negative"
-    }
-
-    private fun sectionText(label: String, occurrence: Int, runs: Int): String {
-        val matches = when (label) {
-            "Intro" -> paragraphs.filter { it.containsAny("video begins", "intro", "opening", "beginnt") }
-            "Verse" -> paragraphs.filter { it.containsAny("verse", "strophe") }
-            "Pre-Chorus" -> paragraphs.filter { it.containsAny("pre-chorus", "pre-refrain") }
-            "Chorus" -> paragraphs.filter {
-                it.containsAny("chorus", "refrain") && !it.containsAny("pre-chorus", "pre-refrain")
-            }
-            "Breakdown" -> paragraphs.filter { it.containsAny("bridge", "breakdown") }
-            "Outro" -> paragraphs.filter { it.containsAny("outro") }
-            else -> emptyList()
-        }
-        val chosen = when {
-            matches.isEmpty() -> paragraphs.take(2).joinToString(" ")
-            label == "Chorus" && runs > 1 && occurrence == runs - 1 -> matches.last()
-            else -> matches[occurrence.coerceAtMost(matches.lastIndex)]
-        }
-        return clip(chosen, 320)
     }
 
     private fun sentences(text: String, count: Int, maxLength: Int): String =
@@ -128,7 +105,17 @@ class ScenePromptBuilder(
 
     companion object {
         private const val AUTO_PROMPT_MARKER = "Musikvideo-Szene "
-        private val CAMERA_MOVES = listOf("slow camera push in", "sweeping camera pan", "low angle tracking shot")
+        private val OWN_CAMERA = Regex("close-up|\\bshot\\b|camera|kamera|nahaufnahme", RegexOption.IGNORE_CASE)
+        private val VIDEO_SHOTS = listOf(
+            "wide establishing shot",
+            "close-up of the face",
+            "tracking shot from the side",
+            "low angle shot",
+            "over-the-shoulder view from behind",
+            "aerial view from above",
+            "close-up detail of hands and equipment",
+            "medium shot with slow camera orbit"
+        )
         private val SHOTS = listOf("epic wide shot", "intense close-up", "low angle medium shot")
     }
 }

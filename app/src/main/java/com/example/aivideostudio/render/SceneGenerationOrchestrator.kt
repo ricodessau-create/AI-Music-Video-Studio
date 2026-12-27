@@ -36,6 +36,11 @@ class SceneGenerationOrchestrator(
     private val comfyUiBaseUrl: String
 ) {
 
+    private companion object {
+        const val BASE_NEGATIVE =
+            "blurry, distorted face, deformed hands, static image, floating particles, text, watermark"
+    }
+
     private val workflowRepository = WorkflowRepository()
     private val parameterFiller = WorkflowParameterFiller()
     private val client = ComfyUiClient(ComfyUiConnectionConfig(
@@ -108,13 +113,13 @@ class SceneGenerationOrchestrator(
 
         val parameters = WorkflowParameters(
             prompt = prompt,
-            negativePrompt = negativePrompt,
+            negativePrompt = listOf(negativePrompt.trim(), BASE_NEGATIVE).filter { it.isNotEmpty() }.joinToString(", "),
             seed = scene.seed,
             width = targetWidth,
             height = targetHeight,
             steps = 20,
             cfg = 7.0f,
-            frames = if (isVideo) VideoSize.FRAMES else estimateFrameCount(scene),
+            frames = if (isVideo) VideoSize.framesFor(scene.endTimeSeconds - scene.startTimeSeconds) else estimateFrameCount(scene),
             fps = if (isVideo) VideoSize.FPS else 24,
             referenceImageBase64 = referenceImageBase64,
             referenceImageName = referenceImageName
