@@ -45,7 +45,7 @@ class DirectorWorker(context: Context, parameters: WorkerParameters) : Coroutine
             ComfyUiConnectionConfig(url, secret = ComfyUiSettings.loadSecret(applicationContext, url))
         )
         client.connectionError()?.let { error(it) }
-        check(client.hasTextModel(DirectorWorkflows.MODEL)) {
+        check(client.hasModel("CLIPLoader", DirectorWorkflows.MODEL)) {
             "Auf dem Server fehlt das Sprachmodell. Im Server-Terminal eingeben:\n${DirectorWorkflows.DOWNLOAD}"
         }
 

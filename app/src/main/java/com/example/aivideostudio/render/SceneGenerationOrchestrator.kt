@@ -15,6 +15,7 @@ import com.example.aivideostudio.comfyui.ComfyUiDownloadResult
 import com.example.aivideostudio.comfyui.ComfyUiPollResult
 import com.example.aivideostudio.comfyui.ComfyUiSubmitResult
 import com.example.aivideostudio.comfyui.ComfyUiUploadResult
+import com.example.aivideostudio.comfyui.LipSync
 import com.example.aivideostudio.comfyui.VideoSize
 import com.example.aivideostudio.comfyui.StoredWorkflow
 import com.example.aivideostudio.comfyui.WorkflowMediaType
@@ -25,6 +26,9 @@ import com.example.aivideostudio.comfyui.WorkflowRepository
 import com.example.aivideostudio.data.GeneratedMediaType
 import com.example.aivideostudio.data.SceneEntity
 import java.io.File
+
+/** Tonspur für eine Gesangsszene. */
+data class SingingInput(val songPath: String, val startSeconds: Double)
 
 sealed class SceneGenerationResult {
     data class Success(val filePath: String, val mediaType: GeneratedMediaType) : SceneGenerationResult()
@@ -52,6 +56,23 @@ class SceneGenerationOrchestrator(
         return client.connectionError()
     }
 
+    /** Lippensync ist je Projekt abschaltbar. */
+    fun singingFor(songPath: String, scene: SceneEntity): SingingInput? {
+        val enabled = context.getSharedPreferences("director", Context.MODE_PRIVATE)
+            .getBoolean("lipsync_${scene.projectId}", true)
+        return if (enabled && LipSync.isSinging(scene.prompt)) SingingInput(songPath, scene.startTimeSeconds) else null
+    }
+
+    /** Vor dem langen Lauf prüfen, damit er nicht mittendrin an fehlenden Teilen scheitert. */
+    suspend fun singingProblem(songPath: String, scenes: List<SceneEntity>, referenceImagePath: String?): String? {
+        val singing = scenes.filter { singingFor(songPath, it) != null }
+        if (singing.isEmpty()) return null
+        if (singing.any { (it.referenceImagePath ?: referenceImagePath) == null }) {
+            return "Für den Lippensync braucht die App ein Bild der Sängerin. Wähle eins im Projekt oder schalte den Lippensync im Drehbuch aus."
+        }
+        return LipSync.missingModels(client)
+    }
+
     suspend fun generateScene(
         scene: SceneEntity,
         workflow: StoredWorkflow,
@@ -60,7 +81,8 @@ class SceneGenerationOrchestrator(
         height: Int,
         characterReferenceImagePath: String?,
         onStatusUpdate: (String) -> Unit,
-        prompt: String = scene.prompt
+        prompt: String = scene.prompt,
+        singing: SingingInput? = null
     ): SceneGenerationResult {
         val isVideo = workflow.mediaType == WorkflowMediaType.VIDEO
         val (targetWidth, targetHeight) =
@@ -68,6 +90,10 @@ class SceneGenerationOrchestrator(
         onStatusUpdate("Verbindung wird geprüft")
         client.connectionError()?.let {
             return SceneGenerationResult.Failure(it)
+        }
+
+        if (singing != null) {
+            return generateSingingScene(scene, singing, characterReferenceImagePath, targetWidth, targetHeight, prompt, onStatusUpdate)
         }
 
         val rawWorkflowJson = workflowRepository.loadWorkflowRawJson(context, workflow)
@@ -127,8 +153,67 @@ class SceneGenerationOrchestrator(
 
         val filledWorkflowJson = parameterFiller.fill(rawWorkflowJson, parameters)
 
+        return runAndDownload(filledWorkflowJson, workflow.mediaType == WorkflowMediaType.VIDEO, onStatusUpdate)
+    }
+
+    private suspend fun generateSingingScene(
+        scene: SceneEntity,
+        singing: SingingInput,
+        imagePath: String?,
+        width: Int,
+        height: Int,
+        prompt: String,
+        onStatusUpdate: (String) -> Unit
+    ): SceneGenerationResult {
+        val image = imagePath?.let { croppedReference(it, width, height) }
+            ?: return SceneGenerationResult.Failure("Für den Lippensync braucht die App ein Bild der Sängerin.")
+        val song = File(singing.songPath)
+        if (!song.exists()) return SceneGenerationResult.Failure("Die Liedatei fehlt.")
+
+        onStatusUpdate("Bild und Lied werden hochgeladen")
+        val imageName = when (val upload = client.uploadImage(image.first, image.second)) {
+            is ComfyUiUploadResult.Success -> upload.imageName
+            is ComfyUiUploadResult.Failure -> return SceneGenerationResult.Failure(upload.message)
+        }
+        val songName = "song_${scene.projectId}.${song.extension.ifBlank { "mp3" }}"
+        val audioName = when (val upload = client.uploadImage(songName, song.readBytes())) {
+            is ComfyUiUploadResult.Success -> upload.imageName
+            is ComfyUiUploadResult.Failure -> return SceneGenerationResult.Failure("Das Lied konnte nicht hochgeladen werden.")
+        }
+        val json = LipSync.workflow(
+            prompt, imageName, audioName, singing.startSeconds, width, height,
+            VideoSize.framesFor(scene.endTimeSeconds - scene.startTimeSeconds), scene.seed
+        )
+        return runAndDownload(json, true, onStatusUpdate)
+    }
+
+    /** Füllt das Videoformat; beschnitten wird vor allem unten, damit das Gesicht bleibt. */
+    private fun croppedReference(path: String, width: Int, height: Int): Pair<String, ByteArray>? {
+        val source = BitmapFactory.decodeFile(path) ?: return null
+        val target = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val scale = maxOf(width.toFloat() / source.width, height.toFloat() / source.height)
+        val left = (width - source.width * scale) / 2f
+        val top = (height - source.height * scale) * 0.15f
+        Canvas(target).drawBitmap(
+            source,
+            null,
+            RectF(left, top, left + source.width * scale, top + source.height * scale),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+        val output = java.io.ByteArrayOutputStream()
+        target.compress(Bitmap.CompressFormat.PNG, 100, output)
+        source.recycle()
+        target.recycle()
+        return "face_${File(path).nameWithoutExtension}_${width}x$height.png" to output.toByteArray()
+    }
+
+    private suspend fun runAndDownload(
+        workflowJson: String,
+        isVideo: Boolean,
+        onStatusUpdate: (String) -> Unit
+    ): SceneGenerationResult {
         onStatusUpdate("Wird an ComfyUI gesendet")
-        val submitResult = client.submitWorkflow(filledWorkflowJson)
+        val submitResult = client.submitWorkflow(workflowJson)
         val promptId = when (submitResult) {
             is ComfyUiSubmitResult.Success -> submitResult.promptId
             is ComfyUiSubmitResult.Failure -> return SceneGenerationResult.Failure(submitResult.message)
@@ -154,7 +239,7 @@ class SceneGenerationOrchestrator(
 
         return when (downloadResult) {
             is ComfyUiDownloadResult.Success -> {
-                val mediaType = if (workflow.mediaType == WorkflowMediaType.VIDEO) {
+                val mediaType = if (isVideo) {
                     GeneratedMediaType.VIDEO
                 } else {
                     GeneratedMediaType.IMAGE

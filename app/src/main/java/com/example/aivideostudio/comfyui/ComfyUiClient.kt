@@ -86,8 +86,8 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
     }
 
     /** Ist diese Modelldatei auf dem Server vorhanden? */
-    suspend fun hasTextModel(name: String): Boolean = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(buildUrl("/object_info/CLIPLoader")).get().build()
+    suspend fun hasModel(nodeClass: String, name: String): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(buildUrl("/object_info/$nodeClass")).get().build()
         quickClient.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "ComfyUI antwortet mit Fehler ${response.code}." }
             response.body?.string().orEmpty().contains("\"$name\"")

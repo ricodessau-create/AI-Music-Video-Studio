@@ -495,6 +495,14 @@ class RenderWorker(
             }
         }
 
+        if (needsServer) {
+            orchestrator.singingProblem(
+                project.songFilePath,
+                scenes.filter { it.generationStatus != GenerationStatus.GENERATED.name },
+                project.characterReferenceImagePath
+            )?.let { throw IllegalStateException(it) }
+        }
+
         val sortedScenes =
             scenes.sortedBy {
                 it.orderIndex
@@ -573,6 +581,7 @@ class RenderWorker(
                     characterReferenceImagePath =
                         referenceImagePath,
                     prompt = prompts[index],
+                    singing = orchestrator.singingFor(project.songFilePath, scene),
                     onStatusUpdate = { statusText ->
                     val combinedLabel =
                         "$statusLabel – $statusText"

@@ -1,7 +1,10 @@
 package com.example.aivideostudio.ui.editor
 
 import android.content.Context
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -41,6 +44,7 @@ fun DirectorPanel(projectId: String, blocked: Boolean) {
     val running = info != null && !info.state.isFinished
     val prefs = remember { context.getSharedPreferences("director", Context.MODE_PRIVATE) }
     var open by remember { mutableStateOf(false) }
+    var lipSync by remember(projectId) { mutableStateOf(prefs.getBoolean("lipsync_$projectId", true)) }
     var lyrics by remember(projectId) { mutableStateOf(prefs.getString(projectId, "").orEmpty()) }
 
     Panel(title = "Regie") {
@@ -52,6 +56,17 @@ fun DirectorPanel(projectId: String, blocked: Boolean) {
             OutlinedButton(onClick = { open = true }, enabled = !blocked, modifier = Modifier.fillMaxWidth()) {
                 Text("Liedtext einfügen")
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Lippensync in Gesangsszenen", Modifier.weight(1f))
+            Switch(
+                checked = lipSync,
+                enabled = !blocked,
+                onCheckedChange = {
+                    lipSync = it
+                    prefs.edit().putBoolean("lipsync_$projectId", it).apply()
+                }
+            )
         }
         if (info?.state == WorkInfo.State.FAILED) {
             SelectionContainer {

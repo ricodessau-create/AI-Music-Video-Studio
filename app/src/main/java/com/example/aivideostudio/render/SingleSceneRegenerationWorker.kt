@@ -68,6 +68,11 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
             return Result.failure(workDataOf(KEY_ERROR_MESSAGE to connectionError))
         }
 
+        orchestrator.singingProblem(project.songFilePath, listOf(refreshedScene), project.characterReferenceImagePath)?.let {
+            repository.markSceneFailed(refreshedScene, it)
+            return Result.failure(workDataOf(KEY_ERROR_MESSAGE to it))
+        }
+
         val sortedScenes = scenes.sortedBy { it.orderIndex }
         val prompt =
             ScenePromptBuilder(project.visualPrompt, project.globalVisualStyle, project.negativePrompt)
@@ -83,6 +88,7 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
             height = project.resolutionHeight,
             characterReferenceImagePath = scene.referenceImagePath ?: project.characterReferenceImagePath,
             prompt = prompt,
+            singing = orchestrator.singingFor(project.songFilePath, refreshedScene),
             onStatusUpdate = { statusText ->
                 setProgressAsync(workDataOf(KEY_STATUS_TEXT to statusText))
             }
