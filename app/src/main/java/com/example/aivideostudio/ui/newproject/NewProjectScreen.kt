@@ -1,11 +1,18 @@
 package com.example.aivideostudio.ui.newproject
 
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import com.example.aivideostudio.comfyui.ComfyUiAddress
 import androidx.compose.material3.TextButton
 import com.example.aivideostudio.comfyui.ComfyUiSettings
-import com.example.aivideostudio.comfyui.ComfyUiConnectionConfig
-import com.example.aivideostudio.comfyui.ComfyUiClient
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import com.example.aivideostudio.ui.components.GradientButton
+import com.example.aivideostudio.ui.components.Hint
+import com.example.aivideostudio.ui.components.Panel
+import com.example.aivideostudio.ui.components.StudioScaffold
+import com.example.aivideostudio.ui.server.ServerFields
+import com.example.aivideostudio.ui.theme.Andromeda
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -21,8 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -30,9 +35,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,30 +84,42 @@ private fun decodePreview(path: String): Bitmap? {
 }
 
 @Composable
-fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectViewModel = viewModel()) {
+fun NewProjectScreen(onMenu: () -> Unit, onProjectCreated: (String) -> Unit, viewModel: NewProjectViewModel = viewModel()) {
+    val uiState by viewModel.uiState.collectAsState()
+    LaunchedEffect(uiState) {
+        val currentState = uiState
+        if (currentState is NewProjectUiState.Created) {
+            onProjectCreated(currentState.projectId)
+        }
+    }
+    NewProjectForm(uiState, onMenu, viewModel::createProject)
+}
+
+typealias CreateProject = (
+    String, String, String, String, String, RenderMode, String?, String, String, String?, String?, SongGenre?
+) -> Unit
+
+@Composable
+fun NewProjectForm(uiState: NewProjectUiState, onMenu: () -> Unit, createProject: CreateProject) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val uiState by viewModel.uiState.collectAsState()
 
-    var projectName by remember { mutableStateOf("Mein Musikvideo") }
-    var visualPrompt by remember { mutableStateOf("") }
-    var globalVisualStyle by remember { mutableStateOf("dark fantasy, cinematic, dramatic lighting, high detail") }
-    var negativePrompt by remember { mutableStateOf("low quality, blurry, distorted, deformed, bad anatomy, duplicate, text, watermark, logo") }
+    var projectName by rememberSaveable { mutableStateOf("Mein Musikvideo") }
+    var visualPrompt by rememberSaveable { mutableStateOf("") }
+    var globalVisualStyle by rememberSaveable { mutableStateOf("dark fantasy, cinematic, dramatic lighting, high detail") }
+    var negativePrompt by rememberSaveable { mutableStateOf("low quality, blurry, distorted, deformed, bad anatomy, duplicate, text, watermark, logo") }
     var selectedSongUri by remember { mutableStateOf<Uri?>(null) }
-    var referenceImagePath by remember { mutableStateOf<String?>(null) }
-    var referencePreview by remember { mutableStateOf<Bitmap?>(null) }
+    var referenceImagePath by rememberSaveable { mutableStateOf<String?>(null) }
+    var referencePreview by remember { mutableStateOf(referenceImagePath?.let { decodePreview(it) }) }
     var resolutionExpanded by remember { mutableStateOf(false) }
-    var selectedResolution by remember { mutableStateOf("1080p") }
+    var selectedResolution by rememberSaveable { mutableStateOf("1080p") }
     var aspectExpanded by remember { mutableStateOf(false) }
-    var selectedAspect by remember { mutableStateOf("16:9") }
+    var selectedAspect by rememberSaveable { mutableStateOf("16:9") }
     var hordeKey by remember { mutableStateOf(AiHordeSettings.savedKey(context)) }
-    var renderMode by remember { mutableStateOf(RenderMode.AIHORDE) }
-    var comfyUiBaseUrl by remember { mutableStateOf(ComfyUiSettings.load(context)) }
-    var comfyUiSecret by remember {
-        mutableStateOf(ComfyUiSettings.loadSecret(context, comfyUiBaseUrl))
+    var renderMode by rememberSaveable {
+        mutableStateOf(if (ComfyUiSettings.load(context).isBlank()) RenderMode.AIHORDE else RenderMode.COMFYUI)
     }
-    var connectionStatus by remember { mutableStateOf<String?>(null) }
-    val connectionScope = rememberCoroutineScope()
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var workflowExpanded by remember { mutableStateOf(false) }
     var availableWorkflows by remember { mutableStateOf<List<StoredWorkflow>>(emptyList()) }
     var selectedWorkflow by remember { mutableStateOf<StoredWorkflow?>(null) }
@@ -143,110 +158,165 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
         }
     }
 
-    LaunchedEffect(uiState) {
-        val currentState = uiState
-        if (currentState is NewProjectUiState.Created) {
-            onProjectCreated(currentState.projectId)
+    StudioScaffold(
+        title = "Neues Projekt",
+        onMenu = onMenu,
+        bottomBar = {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (uiState) {
+                    is NewProjectUiState.Analyzing -> {
+                        Hint("Der Song wird analysiert ...")
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    is NewProjectUiState.Error -> Text(uiState.message, color = Andromeda.Error)
+                    else -> if (selectedSongUri == null) Hint("Wähle zuerst einen Song.")
+                }
+                GradientButton(
+                    "Drehbuch erstellen",
+                    onClick = {
+                        val songUri = selectedSongUri
+                        if (songUri != null) {
+                            val localSongPath = FileCopyUtils.copyUriToInternalStorage(context, songUri, "song_input")
+                            if (localSongPath != null) {
+                                createProject(
+                                    projectName,
+                                    localSongPath,
+                                    visualPrompt,
+                                    selectedResolution,
+                                    selectedAspect,
+                                    renderMode,
+                                    if (renderMode == RenderMode.COMFYUI) ComfyUiSettings.load(context) else null,
+                                    globalVisualStyle,
+                                    negativePrompt,
+                                    referenceImagePath,
+                                    selectedWorkflow?.id,
+                                    selectedGenre
+                                )
+                            }
+                        }
+                    },
+                    enabled = selectedSongUri != null &&
+                        uiState !is NewProjectUiState.Analyzing &&
+                        (renderMode != RenderMode.COMFYUI || selectedWorkflow != null),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
-    }
-
-    Scaffold(topBar = { TopAppBar(title = { Text("Neues Projekt") }) }) { paddingValues ->
+    ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            OutlinedTextField(
-                value = projectName,
-                onValueChange = { projectName = it },
-                label = { Text("Projektname") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Button(onClick = { songPickerLauncher.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (selectedSongUri == null) "Song auswählen" else "Song ausgewählt")
-            }
-
-            val previewBitmap = referencePreview
-            if (previewBitmap != null) {
-                Image(
-                    bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = "Vorschau Bild der Band oder des Interpreten",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp)
-                )
-            }
-
-            Button(onClick = { referencePickerLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (referenceImagePath == null) "Figurenbilder auswählen (bis zu 4)" else "Bild ändern")
-            }
-
-            if (referenceImagePath != null) {
-                OutlinedButton(
-                    onClick = {
-                        referenceImagePath = null
-                        referencePreview = null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Bild entfernen")
-                }
-            }
-
-            Text(
-                if (renderMode == RenderMode.AIHORDE) {
-                    "In diesem Modus erzeugt die Horde (aihorde.net) die Bilder aus deinem Text. Dieses Bild wird dabei nicht verwendet."
-                } else if (renderMode == RenderMode.COMFYUI) {
-                    "Die Figuren aus diesen Bildern sollen im Video vorkommen. Am besten ganze Figur vor einfarbigem Hintergrund."
-                } else {
-                    "Das Bild wird als Hauptmotiv verwendet und mit Kamerafahrten, Parallax und Beat-Bewegung animiert. Echte Körperbewegungen erzeugt nur der ComfyUI-Modus mit einem Bild-zu-Video-Workflow."
-                }
-            )
-
-            ExposedDropdownMenuBox(expanded = genreExpanded, onExpandedChange = { genreExpanded = it }) {
+            Panel(title = "Song") {
                 OutlinedTextField(
-                    value = genreDisplayName(selectedGenre),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Genre") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = genreExpanded) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor()
+                    value = projectName,
+                    onValueChange = { projectName = it },
+                    label = { Text("Projektname") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                DropdownMenu(expanded = genreExpanded, onDismissRequest = { genreExpanded = false }) {
-                    val options = listOf<SongGenre?>(null, SongGenre.BALLADE, SongGenre.POP, SongGenre.ROCK, SongGenre.METAL, SongGenre.HIP_HOP)
-                    options.forEach { option ->
-                        DropdownMenuItem(text = { Text(genreDisplayName(option)) }, onClick = {
-                            selectedGenre = option
-                            genreExpanded = false
-                        })
+                OutlinedButton(onClick = { songPickerLauncher.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (selectedSongUri == null) "Song auswählen" else "Song ausgewählt, ändern")
+                }
+            }
+
+            Panel(title = "Figuren") {
+                referencePreview?.let {
+                    Image(
+                        bitmap = it.asImageBitmap(),
+                        contentDescription = "Vorschau der Figurenbilder",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().height(180.dp)
+                    )
+                }
+                OutlinedButton(onClick = { referencePickerLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (referenceImagePath == null) "Bis zu 4 Bilder auswählen" else "Bilder ändern")
+                }
+                if (referenceImagePath != null) {
+                    TextButton(onClick = { referenceImagePath = null; referencePreview = null }) { Text("Bilder entfernen") }
+                }
+                Hint("Am besten die ganze Figur vor einfarbigem Hintergrund.")
+            }
+
+            Panel(title = "Geschichte") {
+                OutlinedTextField(
+                    value = visualPrompt,
+                    onValueChange = { visualPrompt = it },
+                    label = { Text("Was soll passieren?") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 6,
+                    maxLines = 14
+                )
+                Hint("Jeder Absatz erzählt den nächsten Teil, in dieser Reihenfolge kommen die Szenen.")
+            }
+
+            Panel(title = "Bildart") {
+                listOf(
+                    Triple(RenderMode.COMFYUI, "Echtes Video", "Bewegte Clips von deinem GPU-Server"),
+                    Triple(RenderMode.AIHORDE, "Bilder", "Kostenlos über aihorde.net, dorthin geht dein Text"),
+                    Triple(RenderMode.OFFLINE, "Offline", "Animiert dein Bild direkt auf dem Gerät")
+                ).forEach { (mode, title, detail) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { renderMode = mode },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = renderMode == mode, onClick = { renderMode = mode })
+                        Column {
+                            Text(title)
+                            Hint(detail)
+                        }
                     }
                 }
+                if (renderMode == RenderMode.AIHORDE) {
+                    OutlinedTextField(
+                        value = hordeKey,
+                        onValueChange = {
+                            hordeKey = it
+                            AiHordeSettings.save(context, it)
+                        },
+                        label = { Text("Horde-Schlüssel (optional)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
-            Text("Bei \"Automatisch erkennen\" schätzt die App das Genre grob anhand von Tempo und Energie des Songs. Das ist eine Heuristik, keine exakte Erkennung — bei Bedarf hier manuell überschreiben.")
 
-            OutlinedTextField(
-                value = visualPrompt,
-                onValueChange = { visualPrompt = it },
-                label = { Text("Visueller Stil / Beschreibung") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3
-            )
+            if (renderMode == RenderMode.COMFYUI) {
+                Panel(title = "GPU-Server") {
+                    ServerFields(context)
+                if (availableWorkflows.isEmpty()) {
+                    Hint("Kein Workflow vorhanden.")
+                } else {
+                    ExposedDropdownMenuBox(expanded = workflowExpanded, onExpandedChange = { workflowExpanded = it }) {
+                        OutlinedTextField(
+                            value = selectedWorkflow?.name ?: "Workflow wählen",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Qualität") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = workflowExpanded) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor()
+                        )
+                        DropdownMenu(expanded = workflowExpanded, onDismissRequest = { workflowExpanded = false }) {
+                            availableWorkflows.forEach { workflow ->
+                                DropdownMenuItem(text = { Text(workflow.name) }, onClick = {
+                                    selectedWorkflow = workflow
+                                    workflowExpanded = false
+                                })
+                            }
+                        }
+                    }
+                }
+                }
+            }
 
-            OutlinedTextField(
-                value = globalVisualStyle,
-                onValueChange = { globalVisualStyle = it },
-                label = { Text("Globaler visueller Stil (wird an jede Szene angehängt)") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2
-            )
-
+            Panel(title = "Format") {
             ExposedDropdownMenuBox(expanded = resolutionExpanded, onExpandedChange = { resolutionExpanded = it }) {
                 OutlinedTextField(
                     value = selectedResolution,
@@ -289,148 +359,49 @@ fun NewProjectScreen(onProjectCreated: (String) -> Unit, viewModel: NewProjectVi
                 }
             }
 
-            Text("Render-Modus")
-            Row {
-                RadioButton(selected = renderMode == RenderMode.AIHORDE, onClick = { renderMode = RenderMode.AIHORDE })
-                Text("Bilder (kostenlos, Horde)", modifier = Modifier.padding(top = 12.dp))
-            }
-            Row {
-                RadioButton(selected = renderMode == RenderMode.OFFLINE, onClick = { renderMode = RenderMode.OFFLINE })
-                Text("Offline Renderer", modifier = Modifier.padding(top = 12.dp, end = 16.dp))
-                RadioButton(selected = renderMode == RenderMode.COMFYUI, onClick = { renderMode = RenderMode.COMFYUI })
-                Text("Echtes Video (ComfyUI-Server nötig)", modifier = Modifier.padding(top = 12.dp))
             }
 
-            if (renderMode == RenderMode.AIHORDE) {
-                Text("Freiwillige Rechner erzeugen die Bilder. Das kann viele Minuten dauern. Deine Beschreibung wird dafür an aihorde.net gesendet.")
-                OutlinedTextField(
-                    value = hordeKey,
-                    onValueChange = {
-                        hordeKey = it
-                        AiHordeSettings.save(context, it)
-                    },
-                    label = { Text("Horde-Schlüssel (optional, kürzere Wartezeit)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                Text(if (showAdvanced) "Weniger Einstellungen" else "Mehr Einstellungen")
             }
-
-            if (renderMode == RenderMode.COMFYUI) {
+            if (showAdvanced) {
+                Panel(title = "Feineinstellungen") {
+            ExposedDropdownMenuBox(expanded = genreExpanded, onExpandedChange = { genreExpanded = it }) {
                 OutlinedTextField(
-                    value = comfyUiBaseUrl,
-                    onValueChange = {
-                        val token = ComfyUiAddress.tokenFromLink(it)
-                        comfyUiBaseUrl = if (token.isEmpty()) it else ComfyUiAddress.normalize(it)
-                        connectionStatus = null
-                        ComfyUiSettings.save(context, comfyUiBaseUrl)
-                        if (token.isEmpty()) {
-                            comfyUiSecret = ComfyUiSettings.loadSecret(context, comfyUiBaseUrl)
-                        } else {
-                            comfyUiSecret = token
-                            ComfyUiSettings.saveSecret(context, comfyUiBaseUrl, token)
-                        }
-                    },
-                    label = { Text("ComfyUI-Server-Adresse") },
-                    placeholder = { Text("http://IP:Port") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    value = genreDisplayName(selectedGenre),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Genre") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = genreExpanded) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor()
                 )
-
-                OutlinedTextField(
-                    value = comfyUiSecret,
-                    onValueChange = {
-                        comfyUiSecret = it
-                        connectionStatus = null
-                        ComfyUiSettings.saveSecret(context, comfyUiBaseUrl, it)
-                    },
-                    label = { Text("Token oder benutzer:passwort") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                TextButton(onClick = {
-                    connectionStatus = "Verbindung wird geprüft ..."
-                    connectionScope.launch {
-                        val client = ComfyUiClient(ComfyUiConnectionConfig(comfyUiBaseUrl, secret = comfyUiSecret))
-                        connectionStatus = client.connectionError() ?: "Verbindung steht."
-                    }
-                }) {
-                    Text("Verbindung testen")
-                }
-                connectionStatus?.let { Text(it) }
-
-                OutlinedTextField(
-                    value = negativePrompt,
-                    onValueChange = { negativePrompt = it },
-                    label = { Text("Negative Prompt") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2
-                )
-
-                Text("Braucht einen laufenden ComfyUI-Server mit Grafikkarte und den Wan-VACE-Modellen. Je Clip sind mehrere Minuten Rechenzeit normal.")
-
-                if (availableWorkflows.isEmpty()) {
-                    Text("Kein Workflow importiert. Workflows können nach Erstellung des Projekts in den Projekteinstellungen (Zahnrad-Symbol im Szeneneditor) importiert werden.")
-                } else {
-                    ExposedDropdownMenuBox(expanded = workflowExpanded, onExpandedChange = { workflowExpanded = it }) {
-                        OutlinedTextField(
-                            value = selectedWorkflow?.name ?: "Workflow wählen",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("ComfyUI-Workflow") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = workflowExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor()
-                        )
-                        DropdownMenu(expanded = workflowExpanded, onDismissRequest = { workflowExpanded = false }) {
-                            availableWorkflows.forEach { workflow ->
-                                DropdownMenuItem(text = { Text(workflow.name) }, onClick = {
-                                    selectedWorkflow = workflow
-                                    workflowExpanded = false
-                                })
-                            }
-                        }
+                DropdownMenu(expanded = genreExpanded, onDismissRequest = { genreExpanded = false }) {
+                    val options = listOf<SongGenre?>(null, SongGenre.BALLADE, SongGenre.POP, SongGenre.ROCK, SongGenre.METAL, SongGenre.HIP_HOP)
+                    options.forEach { option ->
+                        DropdownMenuItem(text = { Text(genreDisplayName(option)) }, onClick = {
+                            selectedGenre = option
+                            genreExpanded = false
+                        })
                     }
                 }
             }
-
-            when (val currentState = uiState) {
-                is NewProjectUiState.Analyzing -> CircularProgressIndicator()
-                is NewProjectUiState.Error -> Text(text = currentState.message)
-                else -> Unit
-            }
-
-            Button(
-                onClick = {
-                    val songUri = selectedSongUri
-                    if (songUri != null) {
-                        val localSongPath = FileCopyUtils.copyUriToInternalStorage(context, songUri, "song_input")
-                        if (localSongPath != null) {
-                            viewModel.createProject(
-                                projectName = projectName,
-                                songFilePath = localSongPath,
-                                visualPrompt = visualPrompt,
-                                resolutionLabel = selectedResolution,
-                                aspectRatio = selectedAspect,
-                                renderMode = renderMode,
-                                comfyUiBaseUrl = if (renderMode == RenderMode.COMFYUI) comfyUiBaseUrl else null,
-                                globalVisualStyle = globalVisualStyle,
-                                negativePrompt = negativePrompt,
-                                characterReferenceImagePath = referenceImagePath,
-                                selectedWorkflowId = selectedWorkflow?.id,
-                                manualGenre = selectedGenre
-                            )
-                        }
-                    }
-                },
-                enabled = selectedSongUri != null &&
-                    uiState !is NewProjectUiState.Analyzing &&
-                    (renderMode != RenderMode.COMFYUI || selectedWorkflow != null),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Musikvideo generieren")
+                    OutlinedTextField(
+                        value = globalVisualStyle,
+                        onValueChange = { globalVisualStyle = it },
+                        label = { Text("Stil für jede Szene") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                    OutlinedTextField(
+                        value = negativePrompt,
+                        onValueChange = { negativePrompt = it },
+                        label = { Text("Was nicht vorkommen soll") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                }
             }
         }
     }

@@ -22,9 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.example.aivideostudio.ui.components.StudioScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,7 +70,7 @@ fun ProjectSettingsScreen(
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Projekteinstellungen") }) }) { paddingValues ->
+    StudioScaffold(title = "Projekteinstellungen", onBack = onBack) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

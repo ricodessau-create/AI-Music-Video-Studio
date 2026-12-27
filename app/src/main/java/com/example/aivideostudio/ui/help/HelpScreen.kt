@@ -1,0 +1,34 @@
+package com.example.aivideostudio.ui.help
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.example.aivideostudio.ui.components.Panel
+import com.example.aivideostudio.ui.components.StudioScaffold
+
+private val STEPS = listOf(
+    "1. Server eintragen" to "Unter „Server & Zugang“ Adresse und Token deines GPU-Servers eingeben und die Verbindung testen.",
+    "2. Projekt anlegen" to "Song, bis zu vier Figurenbilder und die Beschreibung wählen. Jeder Absatz erzählt den nächsten Teil der Handlung.",
+    "3. Drehbuch prüfen" to "Jede Szene hat ihren eigenen Text. Ändere ihn, bevor du generierst.",
+    "4. Erst testen" to "Erzeuge zwei Szenen mit „Szene erzeugen“, sieh sie dir an und miss die Zeit. Der Qualitätsmodus ist langsam.",
+    "5. Video erstellen" to "Fertige Szenen werden wiederverwendet. Das Ergebnis findest du unter „Meine Videos“."
+)
+
+@Composable
+fun HelpScreen(onMenu: () -> Unit) {
+    StudioScaffold(title = "So geht's", onMenu = onMenu) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            STEPS.forEach { (title, text) -> Panel(title = title) { Text(text) } }
+        }
+    }
+}

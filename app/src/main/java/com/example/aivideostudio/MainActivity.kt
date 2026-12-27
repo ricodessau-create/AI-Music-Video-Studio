@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.example.aivideostudio.ui.AiVideoStudioRoot
+import com.example.aivideostudio.ui.theme.StudioTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -28,8 +29,8 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            StudioTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     AiVideoStudioRoot()
                 }
             }

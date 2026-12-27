@@ -12,16 +12,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.Image
 import android.widget.VideoView
 import android.graphics.BitmapFactory
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,12 +26,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import com.example.aivideostudio.ui.components.GradientButton
+import com.example.aivideostudio.ui.components.Hint
+import com.example.aivideostudio.ui.components.Panel
+import com.example.aivideostudio.ui.components.StudioScaffold
+import com.example.aivideostudio.ui.theme.Andromeda
+import com.example.aivideostudio.util.VideoExport
 
 @Composable
-fun PreviewScreen(projectId: String, onBack: () -> Unit, viewModel: PreviewViewModel = viewModel()) {
+fun PreviewScreen(projectId: String, onBack: () -> Unit, onOpenVideos: () -> Unit, viewModel: PreviewViewModel = viewModel()) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
@@ -46,64 +52,62 @@ fun PreviewScreen(projectId: String, onBack: () -> Unit, viewModel: PreviewViewM
         viewModel.startRender(projectId)
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Rendering & Vorschau") }) }) { paddingValues ->
+    PreviewContent(
+        uiState = uiState,
+        latestScene = latestScene,
+        onBack = onBack,
+        onRetry = { viewModel.retryRender(projectId) },
+        onPlay = { VideoExport.play(context, File(it)) },
+        onShare = { VideoExport.share(context, File(it)) },
+        onOpenVideos = onOpenVideos
+    )
+}
+
+@Composable
+fun PreviewContent(
+    uiState: PreviewUiState,
+    latestScene: SceneEntity?,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onPlay: (String) -> Unit,
+    onShare: (String) -> Unit,
+    onOpenVideos: () -> Unit
+) {
+    StudioScaffold(title = "Video erstellen", onBack = onBack) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            when (val currentState = uiState) {
-                is PreviewUiState.Idle -> {
-                    Text("Bereite Rendern vor...")
-                }
+            when (uiState) {
+                is PreviewUiState.Idle -> Hint("Wird vorbereitet ...")
                 is PreviewUiState.Rendering -> {
-                    Text(currentState.sceneLabel)
-                    LinearProgressIndicator(
-                        progress = { currentState.percent / 100f },
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                    Text("${currentState.percent}%")
-                    Text("Das Rendern läuft im Hintergrund weiter, auch wenn du die App minimierst.")
-                    latestScene?.let { ScenePreview(it) }
+                    Panel {
+                        Text("${uiState.percent} %", style = MaterialTheme.typography.displayMedium)
+                        LinearProgressIndicator(
+                            progress = { uiState.percent / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(uiState.sceneLabel)
+                        Hint("Das läuft im Hintergrund weiter, auch wenn du die App minimierst.")
+                    }
+                    latestScene?.let { Panel { ScenePreview(it) } }
                 }
-                is PreviewUiState.Failed -> {
-                    Text(text = currentState.message)
-                    Button(onClick = { viewModel.retryRender(projectId) }) {
-                        Text("Erneut versuchen")
+                is PreviewUiState.Failed -> Panel(title = "Das hat nicht geklappt") {
+                    Text(uiState.message, color = Andromeda.Error)
+                    GradientButton("Erneut versuchen", onRetry, Modifier.fillMaxWidth())
+                }
+                is PreviewUiState.Completed -> Panel(title = "Dein Video ist fertig") {
+                    GradientButton("Abspielen", { onPlay(uiState.outputPath) }, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow)
+                    GradientButton("Herunterladen", onOpenVideos, Modifier.fillMaxWidth(), icon = Icons.Filled.Download)
+                    OutlinedButton(onClick = { onShare(uiState.outputPath) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Teilen")
                     }
                 }
-                is PreviewUiState.Completed -> {
-                    Text("Video fertig gestellt.")
-                    Button(onClick = {
-                        val file = File(currentState.outputPath)
-                        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-                        val intent = Intent(Intent.ACTION_VIEW)
-                        intent.setDataAndType(uri, "video/mp4")
-                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        context.startActivity(intent)
-                    }) {
-                        Text("Video abspielen")
-                    }
-                    Button(onClick = {
-                        val file = File(currentState.outputPath)
-                        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-                        val shareIntent = Intent(Intent.ACTION_SEND)
-                        shareIntent.type = "video/mp4"
-                        shareIntent.putExtra(Intent.EXTRA_STREAM, uri)
-                        shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        context.startActivity(Intent.createChooser(shareIntent, "Video teilen"))
-                    }) {
-                        Text("Video teilen")
-                    }
-                }
-            }
-
-            Button(onClick = onBack) {
-                Text("Zurück zum Storyboard")
             }
         }
     }

@@ -1,106 +1,149 @@
 package com.example.aivideostudio.ui.home
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Card
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aivideostudio.data.ProjectEntity
+import com.example.aivideostudio.data.RenderMode
+import com.example.aivideostudio.ui.components.ConfirmDelete
+import com.example.aivideostudio.ui.components.EmptyState
+import com.example.aivideostudio.ui.components.GradientButton
+import com.example.aivideostudio.ui.components.Hint
+import com.example.aivideostudio.ui.components.Panel
+import com.example.aivideostudio.ui.components.StudioScaffold
+import com.example.aivideostudio.ui.theme.Andromeda
 
 @Composable
 fun ProjectListScreen(
+    onMenu: () -> Unit,
     onCreateNewProject: () -> Unit,
     onOpenProject: (String) -> Unit,
     viewModel: ProjectListViewModel = viewModel()
 ) {
     val projects by viewModel.projects.collectAsState()
+    ProjectListContent(projects, onMenu, onCreateNewProject, onOpenProject, viewModel::deleteProject)
+}
 
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text("Music Video Studio") })
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onCreateNewProject) {
-                Icon(Icons.Filled.Add, contentDescription = "Neues Projekt")
+@Composable
+fun ProjectListContent(
+    projects: List<ProjectEntity>,
+    onMenu: () -> Unit,
+    onCreate: () -> Unit,
+    onOpen: (String) -> Unit,
+    onDelete: (ProjectEntity) -> Unit
+) {
+    var deleting by remember { mutableStateOf<ProjectEntity?>(null) }
+    StudioScaffold(
+        title = "Meine Projekte",
+        onMenu = onMenu,
+        bottomBar = {
+            if (projects.isNotEmpty()) {
+                GradientButton("Neues Projekt", onCreate, Modifier.fillMaxWidth().padding(16.dp), icon = Icons.Filled.Add)
             }
         }
-    ) { paddingValues ->
+    ) { padding ->
         if (projects.isEmpty()) {
-            EmptyState(paddingValues)
+            EmptyState(
+                Icons.Filled.MusicNote,
+                "Dein erstes Musikvideo",
+                "Wähle einen Song, lade deine Figuren hoch und beschreibe die Geschichte.",
+                Modifier.padding(padding)
+            ) { GradientButton("Neues Projekt", onCreate, icon = Icons.Filled.Add) }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(projects) { project ->
-                    ProjectRow(
-                        project = project,
-                        onClick = { onOpenProject(project.id) },
-                        onDelete = { viewModel.deleteProject(project) }
-                    )
+                items(projects, key = { it.id }) { project ->
+                    Panel(Modifier.clickable { onOpen(project.id) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Cover(project.characterReferenceImagePath)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    project.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Hint("${duration(project.songDurationSeconds)} Min, ${project.aspectRatio}, ${project.bpm.toInt()} BPM")
+                                Hint(modeName(project.renderMode))
+                            }
+                            IconButton(onClick = { deleting = project }) {
+                                Icon(Icons.Filled.Delete, "Löschen", tint = Andromeda.Muted)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+    deleting?.let { project ->
+        ConfirmDelete(
+            "Projekt",
+            "\"${project.name}\" mit Drehbuch wird gelöscht.",
+            onConfirm = { onDelete(project); deleting = null },
+            onDismiss = { deleting = null }
+        )
+    }
 }
 
 @Composable
-private fun EmptyState(paddingValues: PaddingValues) {
+private fun Cover(path: String?) {
+    val bitmap = remember(path) {
+        path?.let { BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 8 }) }
+    }
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(paddingValues),
+        Modifier.size(72.dp).clip(MaterialTheme.shapes.small).background(Andromeda.Action),
         contentAlignment = Alignment.Center
     ) {
-        Text("Noch kein Projekt. Erstelle dein erstes Musikvideo.")
+        if (bitmap != null) {
+            Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Icon(Icons.Filled.MusicNote, null)
+        }
     }
 }
 
-@Composable
-private fun ProjectRow(project: ProjectEntity, onClick: () -> Unit, onDelete: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.clickable(onClick = onClick)) {
-                    Text(text = project.name)
-                    Text(text = "${project.aspectRatio} • ${project.resolutionWidth}x${project.resolutionHeight}")
-                    Text(text = "BPM: ${project.bpm.toInt()}")
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Löschen")
-                }
-            }
-        }
-    }
+private fun duration(seconds: Double): String = "%d:%02d".format(seconds.toInt() / 60, seconds.toInt() % 60)
+
+private fun modeName(mode: String): String = when (mode) {
+    RenderMode.COMFYUI.name -> "Echtes Video (GPU-Server)"
+    RenderMode.AIHORDE.name -> "Bilder (Horde)"
+    else -> "Offline"
 }
