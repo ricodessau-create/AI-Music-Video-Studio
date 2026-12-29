@@ -16,6 +16,7 @@ import com.example.aivideostudio.comfyui.ComfyUiPollResult
 import com.example.aivideostudio.comfyui.ComfyUiSubmitResult
 import com.example.aivideostudio.comfyui.ComfyUiUploadResult
 import com.example.aivideostudio.comfyui.LipSync
+import com.example.aivideostudio.comfyui.Ltx
 import com.example.aivideostudio.comfyui.VideoSize
 import com.example.aivideostudio.comfyui.StoredWorkflow
 import com.example.aivideostudio.comfyui.WorkflowMediaType
@@ -25,7 +26,14 @@ import com.example.aivideostudio.comfyui.WorkflowPlaceholders
 import com.example.aivideostudio.comfyui.WorkflowRepository
 import com.example.aivideostudio.data.GeneratedMediaType
 import com.example.aivideostudio.data.SceneEntity
+import com.example.aivideostudio.data.ProjectEntity
+import com.example.aivideostudio.horde.ScenePromptBuilder
+import com.example.aivideostudio.storyboard.SceneWorld
+import com.example.aivideostudio.storyboard.Shot
+import com.example.aivideostudio.storyboard.Take
+import com.example.aivideostudio.storyboard.Takes
 import java.io.File
+import java.util.UUID
 
 /** Tonspur für eine Gesangsszene. */
 data class SingingInput(val songPath: String, val startSeconds: Double)
@@ -72,6 +80,78 @@ class SceneGenerationOrchestrator(
         }
         return LipSync.missingModels(client)
     }
+
+    /** Alle Szenen des Projekts als Einstellungen für LTX-2.5, in Reihenfolge. */
+    fun shots(project: ProjectEntity, sortedScenes: List<SceneEntity>): List<Shot> {
+        val texts = promptBuilder(project)
+            .actions(sortedScenes.map { ScenePromptBuilder.SceneInput(it.label, it.prompt) })
+        return sortedScenes.mapIndexed { index, scene ->
+            Shot(
+                sceneId = scene.id,
+                startSeconds = scene.startTimeSeconds,
+                endSeconds = scene.endTimeSeconds,
+                text = texts[index],
+                sings = singingFor(project.songFilePath, scene) != null,
+                imagePath = scene.referenceImagePath ?: project.characterReferenceImagePath
+            )
+        }
+    }
+
+    suspend fun ltxProblem(workflowId: String, shots: List<Shot>): String? =
+        Ltx.missing(client, workflowId, shots.any { it.imagePath != null })
+
+    /** Erzeugt mehrere zusammenhängende Einstellungen in einem Durchlauf. */
+    suspend fun generateTake(
+        project: ProjectEntity,
+        workflowId: String,
+        take: Take,
+        seed: Long,
+        onStatusUpdate: (String) -> Unit
+    ): SceneGenerationResult {
+        val song = File(project.songFilePath)
+        if (!song.exists()) return SceneGenerationResult.Failure("Die Liedatei fehlt.")
+        val (width, height) = Ltx.sizeFor(project.aspectRatio)
+
+        onStatusUpdate("Bilder und Lied werden hochgeladen")
+        val imagePath = take.shots.first().imagePath
+        val sheetName = if (imagePath == null) null else {
+            val sheet = paddedReference(imagePath, width, height)
+                ?: return SceneGenerationResult.Failure("Referenzbild konnte nicht gelesen werden: $imagePath")
+            when (val upload = client.uploadImage(sheet.first, sheet.second)) {
+                is ComfyUiUploadResult.Success -> upload.imageName
+                is ComfyUiUploadResult.Failure -> return SceneGenerationResult.Failure(upload.message)
+            }
+        }
+        val songName = "song_${project.id}.${song.extension.ifBlank { "mp3" }}"
+        val audioName = when (val upload = client.uploadImage(songName, song.readBytes())) {
+            is ComfyUiUploadResult.Success -> upload.imageName
+            is ComfyUiUploadResult.Failure -> return SceneGenerationResult.Failure("Das Lied konnte nicht hochgeladen werden.")
+        }
+
+        val world = SceneWorld.load(context, project.id)
+        val json = Ltx.workflow(
+            prompt = Takes.prompt(take, world.cast, world.stage, promptBuilder(project).look),
+            negativePrompt = listOf(project.negativePrompt.trim(), BASE_NEGATIVE).filter { it.isNotEmpty() }.joinToString(", "),
+            sheetName = sheetName,
+            audioName = audioName,
+            startSeconds = take.startSeconds,
+            width = width,
+            height = height,
+            frames = Ltx.framesFor(take.durationSeconds),
+            seed = seed,
+            fullHd = workflowId == Ltx.ID_FULL_HD
+        )
+        val result = runAndDownload(json, true, onStatusUpdate)
+        if (result !is SceneGenerationResult.Success) return result
+
+        val downloaded = File(result.filePath)
+        val named = File(downloaded.parentFile, Takes.fileName(take, UUID.randomUUID().toString()))
+        if (!downloaded.renameTo(named)) return SceneGenerationResult.Failure("Der Clip konnte nicht gespeichert werden.")
+        return SceneGenerationResult.Success(named.absolutePath, GeneratedMediaType.VIDEO)
+    }
+
+    private fun promptBuilder(project: ProjectEntity) =
+        ScenePromptBuilder(project.visualPrompt, project.globalVisualStyle, project.negativePrompt)
 
     suspend fun generateScene(
         scene: SceneEntity,

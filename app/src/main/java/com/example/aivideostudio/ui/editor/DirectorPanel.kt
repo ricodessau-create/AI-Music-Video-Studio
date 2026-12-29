@@ -28,6 +28,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.example.aivideostudio.render.DirectorWorker
+import com.example.aivideostudio.storyboard.SceneWorld
 import com.example.aivideostudio.ui.components.Hint
 import com.example.aivideostudio.ui.components.Panel
 import com.example.aivideostudio.ui.theme.Andromeda
@@ -46,6 +47,34 @@ fun DirectorPanel(projectId: String, blocked: Boolean) {
     var open by remember { mutableStateOf(false) }
     var lipSync by remember(projectId) { mutableStateOf(prefs.getBoolean("lipsync_$projectId", true)) }
     var lyrics by remember(projectId) { mutableStateOf(prefs.getString(projectId, "").orEmpty()) }
+
+    var world by remember(projectId) { mutableStateOf(SceneWorld.load(context, projectId)) }
+    fun change(value: SceneWorld) {
+        world = value
+        value.save(context, projectId)
+    }
+
+    Panel(title = "Figuren und Ort") {
+        OutlinedTextField(
+            value = world.cast,
+            onValueChange = { change(world.copy(cast = it)) },
+            label = { Text("Wer ist zu sehen?") },
+            placeholder = { Text("Links: Sängerin, rote Haare, Fellmantel. Rechts: Chor in dunklen Kutten.") },
+            enabled = !running,
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = world.stage,
+            onValueChange = { change(world.copy(stage = it)) },
+            label = { Text("Ein Ort für alle Szenen (optional)") },
+            placeholder = { Text("Dunkle Bühne, blaues Licht von hinten, Nebel, Holzboden") },
+            enabled = !running,
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Hint("Beschreibe die Figuren in der Reihenfolge deiner Bilder, von links nach rechts. Mit Ort wird es ein Auftritt, ohne Ort eine Geschichte.")
+    }
 
     Panel(title = "Regie") {
         if (running) {

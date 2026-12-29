@@ -16,9 +16,10 @@ import com.example.aivideostudio.ui.components.StudioScaffold
 private val STEPS = listOf(
     "1. Server eintragen" to "Unter „Server & Zugang“ Adresse und Token deines GPU-Servers eingeben und die Verbindung testen.",
     "2. Projekt anlegen" to "Song, bis zu vier Figurenbilder und die Beschreibung wählen. Jeder Absatz erzählt den nächsten Teil der Handlung.",
-    "3. Drehbuch prüfen" to "Jede Szene hat ihren eigenen Text. Ändere ihn, bevor du generierst.",
-    "4. Erst testen" to "Erzeuge zwei Szenen mit „Szene erzeugen“, sieh sie dir an und miss die Zeit. Der Qualitätsmodus ist langsam.",
-    "5. Video erstellen" to "Fertige Szenen werden wiederverwendet. Das Ergebnis findest du unter „Meine Videos“."
+    "3. Figuren und Ort" to "Beschreibe im Drehbuch, wer auf den Bildern zu sehen ist und wo alles spielt. Lass danach mit dem Liedtext das Drehbuch schreiben.",
+    "4. Drehbuch prüfen" to "Jede Szene hat ihren eigenen Text. Ändere ihn, bevor du generierst.",
+    "5. Erst testen" to "Erzeuge zwei Szenen mit „Szene erzeugen“, sieh sie dir an und miss die Zeit. Der Qualitätsmodus ist langsam.",
+    "6. Video erstellen" to "LTX-2.5 dreht mehrere Szenen am Stück, deshalb passen sie am besten zusammen, wenn du das ganze Video erstellst. Fertige Szenen werden wiederverwendet. Das Ergebnis findest du unter „Meine Videos“."
 )
 
 @Composable

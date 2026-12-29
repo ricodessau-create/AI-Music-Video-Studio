@@ -9,7 +9,9 @@ class AiSceneFrameSource(
     private val filePath: String,
     private val mediaType: GeneratedMediaType,
     private val outputWidth: Int,
-    private val outputHeight: Int
+    private val outputHeight: Int,
+    /** Beginn der Szene innerhalb eines längeren Clips. */
+    private val offsetSeconds: Double = 0.0
 ) {
 
     private var videoRetriever: MediaMetadataRetriever? = null
@@ -95,12 +97,17 @@ class AiSceneFrameSource(
                     )
 
                 // In Originalgeschwindigkeit abspielen; nur zu kurze Clips werden gedehnt.
+                val offsetMicros =
+                    (offsetSeconds * 1_000_000).toLong()
+                        .coerceIn(0L, videoDurationMicros - 1L)
+
                 val playedMicros =
-                    minOf(videoDurationMicros, (sceneDurationSeconds * 1_000_000).toLong())
+                    minOf(videoDurationMicros - offsetMicros, (sceneDurationSeconds * 1_000_000).toLong())
 
                 val timestamp =
                     (
-                        progress *
+                        offsetMicros +
+                            progress.toDouble() *
                             playedMicros
                         ).toLong()
                             .coerceIn(

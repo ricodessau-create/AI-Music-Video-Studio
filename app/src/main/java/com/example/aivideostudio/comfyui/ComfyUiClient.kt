@@ -94,6 +94,14 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
         }
     }
 
+    /** Kennt der Server diesen Knoten? Unbekannte Knoten beantwortet ComfyUI mit einer leeren Liste. */
+    suspend fun hasNode(nodeClass: String): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(buildUrl("/object_info/$nodeClass")).get().build()
+        quickClient.newCall(request).execute().use { response ->
+            response.isSuccessful && response.body?.string().orEmpty().contains("\"$nodeClass\"")
+        }
+    }
+
     /** Schickt einen Text-Workflow ab und wartet auf die Antwort. */
     suspend fun runForText(workflowJson: String): String {
         val id = when (val submitted = submitWorkflow(workflowJson)) {

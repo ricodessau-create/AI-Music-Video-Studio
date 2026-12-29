@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.aivideostudio.audio.BeatDetector
 import com.example.aivideostudio.audio.PcmAudioDecoder
+import com.example.aivideostudio.comfyui.Ltx
 import com.example.aivideostudio.comfyui.WorkflowRepository
 import com.example.aivideostudio.data.AppDatabase
 import com.example.aivideostudio.data.GeneratedMediaType
@@ -20,6 +21,7 @@ import com.example.aivideostudio.horde.AiHordeSceneGenerator
 import com.example.aivideostudio.horde.AiHordeSettings
 import com.example.aivideostudio.horde.ScenePromptBuilder
 import com.example.aivideostudio.storyboard.GeneratedScene
+import com.example.aivideostudio.storyboard.Takes
 import com.example.aivideostudio.storyboard.VisualPromptAnalyzer
 import com.example.aivideostudio.util.RenderErrorLogger
 import kotlinx.coroutines.CancellationException
@@ -229,7 +231,7 @@ class RenderWorker(
                 RenderPresets.forResolutionLabel(
                     label =
                         resolutionLabelFromHeight(
-                            project.resolutionHeight
+                            minOf(project.resolutionWidth, project.resolutionHeight)
                         ),
                     aspectRatio =
                         project.aspectRatio
@@ -495,6 +497,11 @@ class RenderWorker(
             }
         }
 
+        if (Ltx.isLtx(workflowId)) {
+            generateTakes(repository, project, scenes.sortedBy { it.orderIndex }, orchestrator, workflowId, aiGeneratedMedia)
+            return
+        }
+
         if (needsServer) {
             orchestrator.singingProblem(
                 project.songFilePath,
@@ -554,7 +561,8 @@ class RenderWorker(
                         scene.generatedMediaPath!!,
                         GeneratedMediaType.valueOf(
                             scene.generatedMediaType
-                        )
+                        ),
+                        Takes.offsetSeconds(scene.generatedMediaPath, scene.startTimeSeconds)
                     )
 
                 continue
@@ -626,6 +634,64 @@ class RenderWorker(
                     throw IllegalStateException(
                         "ComfyUI-Szene '${scene.label}' fehlgeschlagen: ${result.message}"
                     )
+                }
+            }
+        }
+    }
+
+    /** LTX-2.5: mehrere Szenen je Durchlauf, damit Figuren, Bühne und Licht über die Schnitte gleich bleiben. */
+    private suspend fun generateTakes(
+        repository: ProjectRepository,
+        project: com.example.aivideostudio.data.ProjectEntity,
+        sortedScenes: List<com.example.aivideostudio.data.SceneEntity>,
+        orchestrator: SceneGenerationOrchestrator,
+        workflowId: String,
+        aiGeneratedMedia: MutableMap<String, SceneMediaInfo>
+    ) {
+        val byId = sortedScenes.associateBy { it.id }
+        val pending = ArrayList<com.example.aivideostudio.storyboard.Shot>()
+        for (shot in orchestrator.shots(project, sortedScenes)) {
+            val scene = byId.getValue(shot.sceneId)
+            val path = scene.generatedMediaPath
+            if (scene.generationStatus == GenerationStatus.GENERATED.name && path != null && File(path).exists()) {
+                aiGeneratedMedia[scene.id] = SceneMediaInfo(
+                    path,
+                    GeneratedMediaType.valueOf(scene.generatedMediaType),
+                    Takes.offsetSeconds(path, scene.startTimeSeconds)
+                )
+            } else {
+                pending.add(shot)
+            }
+        }
+        if (pending.isEmpty()) return
+        orchestrator.ltxProblem(workflowId, pending)?.let { throw IllegalStateException(it) }
+
+        val takes = Takes.group(pending, Ltx.MAX_SECONDS)
+        for ((index, take) in takes.withIndex()) {
+            val takeScenes = take.shots.map { byId.getValue(it.sceneId) }
+            val percent = index * 100 / takes.size
+            val label = "Abschnitt ${index + 1} von ${takes.size} (${take.shots.size} Einstellungen)"
+            fun report(text: String) {
+                setProgressAsync(workDataOf(KEY_PROGRESS_PERCENT to percent, KEY_CURRENT_SCENE to text))
+                updateNotification(text, percent)
+            }
+            report(label)
+            takeScenes.forEach { repository.markSceneGenerating(it) }
+            val result = orchestrator.generateTake(project, workflowId, take, takeScenes.first().seed) { status ->
+                report("$label – $status")
+            }
+            when (result) {
+                is SceneGenerationResult.Success -> takeScenes.forEach { scene ->
+                    repository.markSceneGenerated(scene, result.filePath, result.mediaType)
+                    aiGeneratedMedia[scene.id] = SceneMediaInfo(
+                        result.filePath,
+                        result.mediaType,
+                        Takes.offsetSeconds(result.filePath, scene.startTimeSeconds)
+                    )
+                }
+                is SceneGenerationResult.Failure -> {
+                    takeScenes.forEach { repository.markSceneFailed(it, result.message) }
+                    throw IllegalStateException("$label fehlgeschlagen: ${result.message}")
                 }
             }
         }

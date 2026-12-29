@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.example.aivideostudio.comfyui.Ltx
 import com.example.aivideostudio.comfyui.WorkflowRepository
 import com.example.aivideostudio.data.AppDatabase
 import com.example.aivideostudio.data.ProjectRepository
 import com.example.aivideostudio.data.RenderMode
 import com.example.aivideostudio.horde.ScenePromptBuilder
+import com.example.aivideostudio.storyboard.Take
 import com.example.aivideostudio.util.RenderErrorLogger
 
 class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
@@ -68,6 +70,15 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
             return Result.failure(workDataOf(KEY_ERROR_MESSAGE to connectionError))
         }
 
+        if (Ltx.isLtx(workflowId)) {
+            val shot = orchestrator.shots(project, scenes.sortedBy { it.orderIndex }).first { it.sceneId == sceneId }
+            val result = orchestrator.ltxProblem(workflowId, listOf(shot))?.let { SceneGenerationResult.Failure(it) }
+                ?: orchestrator.generateTake(project, workflowId, Take(listOf(shot)), refreshedScene.seed) { statusText ->
+                    setProgressAsync(workDataOf(KEY_STATUS_TEXT to statusText))
+                }
+            return finish(repository, refreshedScene, result)
+        }
+
         orchestrator.singingProblem(project.songFilePath, listOf(refreshedScene), project.characterReferenceImagePath)?.let {
             repository.markSceneFailed(refreshedScene, it)
             return Result.failure(workDataOf(KEY_ERROR_MESSAGE to it))
@@ -94,15 +105,21 @@ class SingleSceneRegenerationWorker(context: Context, parameters: WorkerParamete
             }
         )
 
-        return when (result) {
-            is SceneGenerationResult.Success -> {
-                repository.markSceneGenerated(refreshedScene, result.filePath, result.mediaType)
-                Result.success()
-            }
-            is SceneGenerationResult.Failure -> {
-                repository.markSceneFailed(refreshedScene, result.message)
-                Result.failure(workDataOf(KEY_ERROR_MESSAGE to result.message))
-            }
+        return finish(repository, refreshedScene, result)
+    }
+
+    private suspend fun finish(
+        repository: ProjectRepository,
+        scene: com.example.aivideostudio.data.SceneEntity,
+        result: SceneGenerationResult
+    ): Result = when (result) {
+        is SceneGenerationResult.Success -> {
+            repository.markSceneGenerated(scene, result.filePath, result.mediaType)
+            Result.success()
+        }
+        is SceneGenerationResult.Failure -> {
+            repository.markSceneFailed(scene, result.message)
+            Result.failure(workDataOf(KEY_ERROR_MESSAGE to result.message))
         }
     }
 

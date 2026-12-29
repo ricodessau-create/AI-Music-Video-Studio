@@ -16,6 +16,7 @@ import com.example.aivideostudio.data.ProjectRepository
 import com.example.aivideostudio.storyboard.Director
 import com.example.aivideostudio.storyboard.LyricAligner
 import com.example.aivideostudio.storyboard.Lyrics
+import com.example.aivideostudio.storyboard.SceneWorld
 import com.example.aivideostudio.util.RenderErrorLogger
 import java.io.File
 import kotlin.math.ceil
@@ -71,12 +72,13 @@ class DirectorWorker(context: Context, parameters: WorkerParameters) : Coroutine
             starts.indexOfLast { it <= middle }.coerceAtLeast(0)
         }
 
+        val world = SceneWorld.load(applicationContext, project.id)
         val written = ArrayList<String>()
         val updated = bySection.entries.sortedBy { it.key }.flatMap { (index, group) ->
             val section = sections[index]
             status("Regie schreibt: ${section.name} (${index + 1} von ${sections.size})")
             val answer = client.runForText(
-                DirectorWorkflows.write(Director.instruction(project.visualPrompt, section, group.size, written))
+                DirectorWorkflows.write(Director.instruction(project.visualPrompt, section, group.size, written, world))
             )
             val shots = Director.parse(answer, group.size)
             written.addAll(shots)

@@ -33,6 +33,9 @@ class ScenePromptBuilder(
         paragraphs.firstOrNull { it.containsAny("color palette", "farbpalette") }?.let { clip(it, 140) }
     ).joinToString(", ")
 
+    /** Figur und Stil aus der Beschreibung, gültig für alle Szenen. */
+    val look: String = listOf(character, style).filter { it.isNotBlank() }.joinToString(" ")
+
     /** Ein Prompt je Szene; gleiche Prompts bedeuten: dasselbe Bild wird wiederverwendet. */
     fun build(scenes: List<SceneInput>, maxImages: Int = 14): List<String> {
         if (scenes.isEmpty()) return emptyList()

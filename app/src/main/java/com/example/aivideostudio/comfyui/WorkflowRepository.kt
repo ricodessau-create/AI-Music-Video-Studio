@@ -27,6 +27,8 @@ class WorkflowRepository {
         )
 
         val BUILT_IN = listOf(
+            builtIn(Ltx.ID_FULL_HD, "Beste Qualität: LTX-2.5 Full HD (80 GB Grafikspeicher empfohlen)", ""),
+            builtIn(Ltx.ID_FAST, "LTX-2.5 schnell (geringere Auflösung, zum Testen)", ""),
             builtIn("builtin_wan_vace_14b_quality", "Qualität: Wan VACE 14B (sehr starke Grafikkarte, langsam)", "wan_vace_14b_quality.json"),
             builtIn("builtin_wan_vace_1_3b_quality", "Qualität: Wan VACE 1.3B (kleinere Grafikkarte, langsam)", "wan_vace_1_3b_quality.json"),
             builtIn("builtin_wan_vace_14b", "Schnellvorschau: Wan VACE 14B", "wan_vace_14b.json"),

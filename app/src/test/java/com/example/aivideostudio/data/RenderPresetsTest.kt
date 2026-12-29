@@ -16,16 +16,12 @@ class RenderPresetsTest {
     fun forResolutionLabelVerticalSwapsDimensions() {
         val settings = RenderPresets.forResolutionLabel("1080p", "9:16")
         assertEquals(1080, settings.resolutionWidth)
-        assertTrue(settings.resolutionHeight in 600..620)
+        assertEquals(1920, settings.resolutionHeight)
     }
 
     @Test
     fun forResolutionLabelSquareIsEqual() {
         val settings = RenderPresets.forResolutionLabel("720p", "1:1")
         assertEquals(settings.resolutionWidth, settings.resolutionHeight)
-    }
-
-    private fun assertTrue(condition: Boolean) {
-        org.junit.Assert.assertTrue(condition)
     }
 }

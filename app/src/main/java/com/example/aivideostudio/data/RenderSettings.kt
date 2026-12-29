@@ -40,8 +40,8 @@ object RenderPresets {
                 width to baseHeight
             }
             "9:16" -> {
-                val width = (baseHeight * 9 / 16).roundUpToEven()
-                baseHeight to width
+                val height = (baseHeight * 16 / 9).roundUpToEven()
+                baseHeight to height
             }
             "1:1" -> baseHeight to baseHeight
             else -> {

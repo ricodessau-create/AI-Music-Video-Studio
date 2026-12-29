@@ -8,9 +8,14 @@ object Director {
         "Tracking shot from the side", "Aerial view", "Slow camera orbit"
     )
 
-    fun instruction(idea: String, section: LyricSection, count: Int, previous: List<String>): String = buildString {
+    fun instruction(idea: String, section: LyricSection, count: Int, previous: List<String>, world: SceneWorld = SceneWorld("", "")): String = buildString {
         append("You are the director of a live action music video.\n")
         append("Overall idea:\n").append(idea.take(2000)).append("\n\n")
+        if (world.cast.isNotBlank()) append("Cast, always refer to them by these descriptions:\n").append(world.cast.take(600)).append("\n\n")
+        if (world.stage.isNotBlank()) {
+            append("Every shot takes place at this one location:\n").append(world.stage.take(600)).append('\n')
+            append("Vary framing, camera movement and action, never the location.\n\n")
+        }
         append("Song part: ").append(section.name).append('\n')
         if (section.lines.isEmpty()) {
             append("This part is instrumental.\n")
@@ -23,7 +28,7 @@ object Director {
         }
         append("\nWrite exactly ").append(count).append(" different camera shots in English that show what these lyrics mean, in order.\n")
         append("Each shot is one single line of 15 to 30 words: camera angle, who, clear visible action, place.\n")
-        if (section.isChorus) append("In every second shot the lead character sings with an open mouth, seen close.\n")
+        if (section.isChorus || world.stage.isNotBlank() && section.lines.isNotEmpty()) append("In every second shot the lead character sings with an open mouth, seen close.\n")
         append("Answer only with the lines. No numbers, no titles, no quotes.")
     }
 

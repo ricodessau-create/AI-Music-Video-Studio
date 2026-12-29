@@ -29,7 +29,8 @@ sealed class RenderProgress {
 
 data class SceneMediaInfo(
     val filePath: String,
-    val mediaType: GeneratedMediaType
+    val mediaType: GeneratedMediaType,
+    val offsetSeconds: Double = 0.0
 )
 
 class VideoRenderPipeline(
@@ -457,7 +458,9 @@ class VideoRenderPipeline(
                     outputWidth =
                         renderSettings.resolutionWidth,
                     outputHeight =
-                        renderSettings.resolutionHeight
+                        renderSettings.resolutionHeight,
+                    offsetSeconds =
+                        mediaInfo.offsetSeconds
                 )
 
             source.prepare()
