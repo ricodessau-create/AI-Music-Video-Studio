@@ -20,12 +20,10 @@ android {
     // Immer derselbe Schlüssel, sonst lehnt Android Updates ab und die App müsste gelöscht werden.
     signingConfigs {
         getByName("debug") {
-            System.getenv("APP_KEYSTORE")?.takeIf { it.isNotBlank() }?.let {
-                storeFile = file(it)
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-            }
+            storeFile = rootProject.file("signing/app.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
