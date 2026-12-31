@@ -76,7 +76,7 @@ class ScenePromptBuilder(
             val ownCamera = OWN_CAMERA.containsMatchIn(action)
             listOf(
                 if (ownCamera) "" else VIDEO_SHOTS[index % VIDEO_SHOTS.size],
-                action, character, style, "natural motion"
+                action, character, style, "natural motion", "the picture fills the entire frame, whole head visible"
             )
                 .filter { it.isNotBlank() }
                 .joinToString(", ")

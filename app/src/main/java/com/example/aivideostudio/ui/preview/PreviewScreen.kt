@@ -57,6 +57,7 @@ fun PreviewScreen(projectId: String, onBack: () -> Unit, onOpenVideos: () -> Uni
         latestScene = latestScene,
         onBack = onBack,
         onRetry = { viewModel.retryRender(projectId) },
+        onStop = { viewModel.stopRender(projectId) },
         onPlay = { VideoExport.play(context, File(it)) },
         onShare = { VideoExport.share(context, File(it)) },
         onOpenVideos = onOpenVideos
@@ -69,6 +70,7 @@ fun PreviewContent(
     latestScene: SceneEntity?,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onStop: () -> Unit,
     onPlay: (String) -> Unit,
     onShare: (String) -> Unit,
     onOpenVideos: () -> Unit
@@ -94,8 +96,13 @@ fun PreviewContent(
                         )
                         Text(uiState.sceneLabel)
                         Hint("Das läuft im Hintergrund weiter, auch wenn du die App minimierst.")
+                        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Anhalten") }
                     }
                     latestScene?.let { Panel { ScenePreview(it) } }
+                }
+                is PreviewUiState.Stopped -> Panel(title = "Angehalten") {
+                    Text("Fertige Szenen bleiben erhalten. Dein GPU-Server läuft weiter und kostet Geld, bis du ihn beim Anbieter stoppst.")
+                    GradientButton("Weitermachen", onRetry, Modifier.fillMaxWidth())
                 }
                 is PreviewUiState.Failed -> Panel(title = "Das hat nicht geklappt") {
                     Text(uiState.message, color = Andromeda.Error)

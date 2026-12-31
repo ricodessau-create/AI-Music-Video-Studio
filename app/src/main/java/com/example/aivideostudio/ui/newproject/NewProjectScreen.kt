@@ -54,6 +54,7 @@ import com.example.aivideostudio.audio.SongGenre
 import com.example.aivideostudio.comfyui.StoredWorkflow
 import com.example.aivideostudio.comfyui.WorkflowRepository
 import com.example.aivideostudio.data.RenderMode
+import com.example.aivideostudio.render.ReferenceImages
 import com.example.aivideostudio.horde.AiHordeSettings
 import com.example.aivideostudio.util.FileCopyUtils
 import kotlinx.coroutines.Dispatchers
@@ -239,7 +240,14 @@ fun NewProjectForm(uiState: NewProjectUiState, onMenu: () -> Unit, createProject
                 if (referenceImagePath != null) {
                     TextButton(onClick = { referenceImagePath = null; referencePreview = null }) { Text("Bilder entfernen") }
                 }
-                Hint("Am besten die ganze Figur vor einfarbigem Hintergrund.")
+                val cutOut = remember(referencePreview) { referencePreview?.let { ReferenceImages.isCutOut(it) } == true }
+                if (cutOut) {
+                    Text(
+                        "Dein Bild hat keinen Hintergrund. Die App setzt die Figur ins Dunkle. Schöner wird es mit einem Bild, auf dem sie schon in der Szene steht.",
+                        color = Andromeda.Error
+                    )
+                }
+                Hint("Am besten nah, mit ganzem Gesicht und passender Umgebung, zum Beispiel nachts am Fjord. Bei Gesang wird genau dieses Bild lebendig.")
             }
 
             Panel(title = "Geschichte") {

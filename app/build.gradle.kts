@@ -9,12 +9,24 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.aivideostudio"
+        applicationId = "de.ricodessau.musicvideostudio"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Immer derselbe Schlüssel, sonst lehnt Android Updates ab und die App müsste gelöscht werden.
+    signingConfigs {
+        getByName("debug") {
+            System.getenv("APP_KEYSTORE")?.takeIf { it.isNotBlank() }?.let {
+                storeFile = file(it)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {

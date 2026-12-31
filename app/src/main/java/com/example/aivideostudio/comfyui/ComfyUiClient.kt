@@ -47,6 +47,10 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
                     } else {
                         "Der Server unter $address lehnt Token oder Passwort ab (401)."
                     }
+                } else if (response.code == 502 || response.code == 503) {
+                    "Der Server ist an, aber ComfyUI läuft darauf nicht (${response.code}).\n" +
+                        "Im Server-Terminal eingeben:\nsupervisorctl start comfyui\n" +
+                        "Dann 2 bis 3 Minuten warten und erneut versuchen. Fertige Szenen bleiben erhalten."
                 } else {
                     "ComfyUI unter $address antwortet mit Fehler ${response.code}."
                 }
@@ -91,6 +95,19 @@ class ComfyUiClient(private val config: ComfyUiConnectionConfig) {
         quickClient.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "ComfyUI antwortet mit Fehler ${response.code}." }
             response.body?.string().orEmpty().contains("\"$name\"")
+        }
+    }
+
+    /** Nimmt einen Auftrag aus der Warteschlange und bricht ihn ab, falls er schon läuft. */
+    suspend fun cancel(promptId: String) = withContext(Dispatchers.IO) {
+        for ((path, body) in listOf("/queue" to """{"delete":["$promptId"]}""", "/interrupt" to """{"prompt_id":"$promptId"}""")) {
+            try {
+                val request = Request.Builder().url(buildUrl(path))
+                    .post(body.toRequestBody("application/json".toMediaType())).build()
+                quickClient.newCall(request).execute().close()
+            } catch (_: Exception) {
+                // Server nicht erreichbar, dann rechnet dort auch nichts Wichtiges mehr.
+            }
         }
     }
 

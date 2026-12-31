@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 sealed class PreviewUiState {
     object Idle : PreviewUiState()
     data class Rendering(val percent: Int, val sceneLabel: String) : PreviewUiState()
+    object Stopped : PreviewUiState()
     data class Failed(val message: String) : PreviewUiState()
     data class Completed(val outputPath: String) : PreviewUiState()
 }
@@ -97,7 +98,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                         _uiState.value = PreviewUiState.Failed(message)
                     }
                     WorkInfo.State.CANCELLED -> {
-                        _uiState.value = PreviewUiState.Failed("Rendern wurde abgebrochen.")
+                        _uiState.value = PreviewUiState.Stopped
                     }
                     else -> Unit
                 }
@@ -107,6 +108,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             currentObserver = observer
             liveData.observeForever(observer)
         }
+    }
+
+    /** Fertige Szenen bleiben gespeichert, später geht es dort weiter. */
+    fun stopRender(projectId: String) {
+        workManager.cancelUniqueWork(uniqueWorkNameFor(projectId))
     }
 
     fun retryRender(projectId: String) {
