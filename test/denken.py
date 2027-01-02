@@ -1,8 +1,6 @@
 import json, base64, time, urllib.request, sys
 d = json.load(open('test/anfragen.json', encoding='utf-8'))
-steps = "answer cut create speak voice forget_voice scene redo produce remember learned server projects videos".split()
-S = {"type":"string"}; I = {"type":"integer"}
-schema = {"type":"object","properties":{"action":{**S,"enum":steps},"say":S,"text":S,"mode":{**S,"enum":["footage","music","shorts"]},"length":I,"format":{**S,"enum":["16:9","9:16","1:1"]},"removePauses":{"type":"boolean"},"count":I,"wish":S,"number":I},"required":["action","say"]}
+schema = d['schema']
 def ask(messages, n, **extra):
     body = {"messages":messages,"max_tokens":n,"temperature":0.5,"chat_template_kwargs":{"enable_thinking":False},**extra}
     t = time.time()
@@ -20,12 +18,16 @@ for state, text, want in [
   ('projekt','Passt, jetzt das ganze Video erzeugen','produce'),
   ('projekt','Was hältst du vom Drehbuch?','answer'),
   ('leer','Öffne mein Projekt Eure eigne Saat','projects'),
+  ('leer','Zeig mir meine Projekte','projects'),
+  ('projekt','In Szene 2 soll der Wolf näher rankommen und es soll schneien','scene'),
+  ('videos','Schneide die Pausen raus und mach es hochkant','cut'),
+  ('leer','Mach aus meinen Videos ein Musikvideo','answer'),
   ('leer','Merk dir, dass ich schnelle Schnitte mag','remember'),
   ('videos','Ich will ein neues Musikvideo erzeugen: Eine Wikingerin steht am Fjord, singt zum Mond und ein Wolf kommt zu ihr','create')]:
     a, t = ask([{"role":"system","content":d['system']},{"role":"user","content":text+d[state]}], 900, response_format={"type":"json_object","schema":schema})
     try: got = json.loads(a)['action']
     except Exception: got = 'KEIN JSON'
-    print('ERG', 'ok  ' if got==want else 'FALSCH', f'{t:.0f}s', want, '|', text, '->', a[:600].replace('\n',' '), flush=True)
+    print('ERG', 'ok  ' if got==want else 'FALSCH', f'{t:.0f}s', want, '|', text, '->', a[:1500].replace('\n',' '), flush=True)
 if len(sys.argv) > 1:
     for p in ['katze.jpg','kaffee.jpg','rakete.jpg']:
         a, t = ask([{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+b64(p)}},{"type":"text","text":d['note']}]}], 20)
