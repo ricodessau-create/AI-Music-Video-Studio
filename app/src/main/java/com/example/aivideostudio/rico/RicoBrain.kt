@@ -99,7 +99,7 @@ class RicoBrain(private val context: Context) {
             val json = buildJsonObject {
                 body()
                 put("max_tokens", maxTokens)
-                put("temperature", 0.5)
+                put("temperature", 0.3)
                 put("stream", true)
                 putJsonObject("chat_template_kwargs") { put("enable_thinking", false) }
             }.toString()

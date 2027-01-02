@@ -406,7 +406,8 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
             val all = repository.observeProjects().first()
             all.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: all.firstOrNull { it.name.contains(name, ignoreCase = true) }
         }
-        say(action.say)
+        if (found != null) say("Hier ist „${found.name}“.")
+        else if (action.text.isNotBlank()) say("Ein Projekt mit dem Namen „${action.text}“ finde ich nicht. Hier sind alle.")
         if (found != null) show(found.id) else _open.send(AiVideoStudioDestinations.PROJECT_LIST)
     }
 

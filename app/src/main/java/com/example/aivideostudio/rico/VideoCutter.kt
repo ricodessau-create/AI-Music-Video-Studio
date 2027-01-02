@@ -125,7 +125,8 @@ class VideoCutter(private val context: Context) {
         val layout = if (format == "16:9") Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
         val items = clips.map { clip ->
             val image = sources[clip.source].isImage
-            val media = MediaItem.Builder().setUri(files[clip.source]).setMimeType(context.contentResolver.getType(files[clip.source])).apply {
+            val media = MediaItem.Builder().setUri(files[clip.source]).setMimeType(Levels.type(context, files[clip.source])).apply {
+                if (image) setImageDurationMs((clip.duration * 1000).toLong())
                 if (!image) setClippingConfiguration(
                     MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs((clip.start * 1000).toLong())
