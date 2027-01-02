@@ -262,9 +262,9 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
                 say(action.say.ifBlank { "Das merke ich mir." })
             }
             Step.LEARNED -> notes().let { list -> say(if (list.isEmpty()) "Ich habe mir noch nichts gemerkt." else "Das habe ich mir gemerkt:\n" + list.joinToString("\n") { "• $it" } + "\n\nSchreib „Vergiss alles“, dann lösche ich es.") }
-            Step.SERVER -> { say(action.say); _open.send(AiVideoStudioDestinations.SERVER) }
+            Step.SERVER -> { say("Hier trägst du deinen Server ein."); _open.send(AiVideoStudioDestinations.SERVER) }
             Step.PROJECTS -> pickProject(action)
-            Step.VIDEOS -> { say(action.say); _open.send(AiVideoStudioDestinations.VIDEOS) }
+            Step.VIDEOS -> { say("Hier sind deine fertigen Videos."); _open.send(AiVideoStudioDestinations.VIDEOS) }
         }
     }
 
