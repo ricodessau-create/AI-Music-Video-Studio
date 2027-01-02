@@ -139,6 +139,20 @@ class RicoCheckTest {
         assertEquals(Step.ANSWER, RicoTalk.check(talk, "Ich hatte einen miesen Tag").step)
         assertEquals(Step.SPEAK, RicoTalk.check(talk, "Sprich mit meiner Stimme: Erzähl mal.").step)
         assertEquals(Step.ANSWER, RicoTalk.check(RicoAction(Step.PROJECTS, "Welches?", "Welches?"), "Hm").step)
+        assertEquals(RicoAction(Step.PROJECTS, "Keins."), RicoTalk.check(RicoAction(Step.PROJECTS, "Keins.", "Keins."), "Zeig meine Projekte"))
         assertEquals(Step.PROJECTS, RicoTalk.check(RicoAction(Step.PROJECTS, "Klar", "Saat"), "Öffne Saat").step)
+    }
+}
+
+class RicoFillTest {
+    private fun cut(message: String) = RicoTalk.check(RicoAction(Step.CUT), message)
+    @Test fun ergaenzt_was_rico_vergisst() {
+        val upright = cut("Schneide die Pausen raus und mach es hochkant")
+        assertEquals("9:16", upright.format); assertTrue(upright.removePauses); assertEquals("", upright.wish)
+        val dog = cut("Schneide mir ein 30 Sekunden Video und nimm vor allem die lustigen Szenen mit dem Hund")
+        assertEquals(30, dog.length); assertTrue("Hund" in dog.wish)
+        assertEquals(RicoAction(Step.CUT, length = 20), cut("Mach ein kurzes Video, 20 Sekunden"))
+        assertEquals(RicoAction(Step.CUT), cut("Schneide alles zusammen"))
+        assertEquals(60, RicoTalk.check(RicoAction(Step.CUT, length = 60), "nimm 20 Sekunden").length)
     }
 }

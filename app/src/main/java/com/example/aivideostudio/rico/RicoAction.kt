@@ -157,14 +157,26 @@ Examples:
         )
     }
 
-    /** Verwechselt Rico Plaudern mit Vorlesen oder Öffnen, zählt das Gesagte. */
-    fun check(action: RicoAction, message: String): RicoAction {
-        val asked = when (action.step) {
-            Step.SPEAK -> Regex("stimme|sprich|sprech|vorles|lies |\\bsag", RegexOption.IGNORE_CASE).containsMatchIn(message)
-            Step.PROJECTS -> action.text != action.say || action.text.isBlank()
-            else -> true
+    /** Gleicht Ricos Schritt mit der Nachricht ab: Plaudern wird nicht vorgelesen, Vergessenes ergänzt. */
+    fun check(action: RicoAction, message: String): RicoAction = when (action.step) {
+        Step.SPEAK -> if (Regex("stimme|sprich|sprech|vorles|lies |\\bsag", RegexOption.IGNORE_CASE).containsMatchIn(message)) action
+            else RicoAction(Step.ANSWER, action.say.ifBlank { action.text })
+        Step.PROJECTS -> when {
+            action.text.isBlank() || action.text != action.say -> action
+            message.contains("projekt", ignoreCase = true) -> action.copy(text = "")
+            else -> RicoAction(Step.ANSWER, action.say)
         }
-        return if (asked) action else RicoAction(Step.ANSWER, action.say.ifBlank { action.text })
+        Step.CUT -> {
+            val plain = local(message).takeIf { it.step == Step.CUT } ?: local("schneide $message")
+            val picky = Regex("\\b(nur|vor allem|hauptsächlich|am liebsten|nimm|ohne|stellen|szenen|wo|in denen|lustig\\w*|spannend\\w*)\\b", RegexOption.IGNORE_CASE).containsMatchIn(message)
+            action.copy(
+                length = action.length ?: plain.length,
+                format = action.format ?: plain.format,
+                removePauses = action.removePauses || plain.removePauses,
+                wish = action.wish.ifBlank { if (picky && !plain.removePauses) message.trim() else "" }
+            )
+        }
+        else -> action
     }
 
     /** Liest die Antwort schon mit, während sie noch geschrieben wird. */
