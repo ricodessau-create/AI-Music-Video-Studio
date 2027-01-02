@@ -16,16 +16,9 @@ class TakesTest {
         Shot("s$id", start, end, "Close-up of the singer number $id", sings, image)
 
     @Test
-    fun neighboursAreGroupedUpToTheLimit() {
+    fun everySceneIsItsOwnTake() {
         val takes = Takes.group(List(7) { shot(it, it * 4.0, it * 4.0 + 4.0) }, Ltx.MAX_SECONDS)
-        assertEquals(listOf(3, 3, 1), takes.map { it.shots.size })
-        assertTrue(takes.all { it.durationSeconds <= Ltx.MAX_SECONDS })
-    }
-
-    @Test
-    fun atMostFourShotsPerTake() {
-        val takes = Takes.group(List(5) { shot(it, it * 2.0, it * 2.0 + 2.0) }, Ltx.MAX_SECONDS)
-        assertEquals(listOf(4, 1), takes.map { it.shots.size })
+        assertEquals(List(7) { 1 }, takes.map { it.shots.size })
     }
 
     @Test
@@ -83,7 +76,7 @@ class TakesTest {
         val section = LyricSection("Strophe 1", listOf("Zeile"))
         val text = Director.instruction("idea", section, 3, emptyList(), SceneWorld("singer", "dark stage"))
         assertTrue(text.contains("dark stage"))
-        assertTrue(text.contains("sings with an open mouth"))
+        assertTrue(text.contains("Only people described as singers ever sing"))
         assertFalse(Director.instruction("idea", section, 3, emptyList()).contains("one location"))
     }
 }

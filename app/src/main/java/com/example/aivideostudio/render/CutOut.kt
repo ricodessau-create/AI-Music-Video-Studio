@@ -8,6 +8,29 @@ data class Crop(val left: Float, val top: Float, val width: Float, val height: F
  * Videomodelle übernehmen diesen Grund sonst als Umgebung, die Figur stünde dann vor einer weißen Wand.
  */
 object CutOut {
+
+    /** Spalten der einzelnen Bilder auf einem Referenzblatt, getrennt durch weiße Streifen. */
+    fun sheetParts(pixels: IntArray, width: Int, height: Int): List<IntRange> {
+        val parts = ArrayList<IntRange>()
+        var start = 0
+        var white = 0
+        for (x in 0 until width) {
+            val blank = (0 until height).all { y -> pixels[y * width + x] and 0xFFFFFF == 0xFFFFFF }
+            if (blank) {
+                white++
+            } else {
+                if (white >= MIN_GAP) {
+                    if (x - white > start) parts.add(start until x - white)
+                    start = x
+                }
+                white = 0
+            }
+        }
+        parts.add(start until width)
+        return parts
+    }
+
+    private const val MIN_GAP = 30
     private const val WHITE = 238
     private const val BORDER_SHARE = 0.85
 

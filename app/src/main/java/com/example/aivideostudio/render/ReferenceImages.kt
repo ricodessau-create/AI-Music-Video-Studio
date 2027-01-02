@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import java.io.ByteArrayOutputStream
@@ -18,13 +19,33 @@ object ReferenceImages {
         CutOut.isPlain(pixels(bitmap), bitmap.width, bitmap.height)
 
     /** Ganzes Bild im Videoformat, freie Flächen dunkel. */
-    fun whole(path: String, width: Int, height: Int): Pair<String, ByteArray>? {
-        val decoded = BitmapFactory.decodeFile(path) ?: return null
+    fun whole(path: String, width: Int, height: Int, parts: List<Int>? = null): Pair<String, ByteArray>? {
+        val decoded = BitmapFactory.decodeFile(path)?.let { only(it, parts) } ?: return null
         val source = withoutBackground(decoded) ?: decoded
         val scale = minOf(width.toFloat() / source.width, height.toFloat() / source.height)
         val left = (width - source.width * scale) / 2f
         val top = (height - source.height * scale) / 2f
-        return render("ref", path, source, width, height, scale, left, top)
+        return render("ref" + parts.orEmpty().joinToString("") { "p$it" } + "_", path, source, width, height, scale, left, top)
+    }
+
+    /** Nur die gewünschten Figurenbilder des Blatts, damit das Modell niemanden verwechselt. */
+    private fun only(sheet: Bitmap, parts: List<Int>?): Bitmap {
+        if (parts.isNullOrEmpty()) return sheet
+        val columns = CutOut.sheetParts(pixels(sheet), sheet.width, sheet.height)
+        val wanted = parts.mapNotNull { columns.getOrNull(it) }
+        if (columns.size < 2 || wanted.size < parts.size) return sheet
+        val gap = 16
+        val result = Bitmap.createBitmap(wanted.sumOf { it.last - it.first + 1 } + gap * (wanted.size - 1), sheet.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        canvas.drawColor(Color.rgb(16, 20, 27))
+        var left = 0
+        for (column in wanted) {
+            val width = column.last - column.first + 1
+            canvas.drawBitmap(sheet, Rect(column.first, 0, column.last + 1, sheet.height), Rect(left, 0, left + width, sheet.height), null)
+            left += width + gap
+        }
+        sheet.recycle()
+        return result
     }
 
     /** Für Gesang: Kopf und Oberkörper, damit die Lippen zu sehen sind. */

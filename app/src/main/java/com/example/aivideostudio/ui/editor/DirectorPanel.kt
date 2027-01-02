@@ -59,7 +59,7 @@ fun DirectorPanel(projectId: String, blocked: Boolean) {
             value = world.cast,
             onValueChange = { change(world.copy(cast = it)) },
             label = { Text("Wer ist zu sehen?") },
-            placeholder = { Text("Links: Sängerin, rote Haare, Fellmantel. Rechts: Chor in dunklen Kutten.") },
+            placeholder = { Text("Anna: singer, red hair, fur coat\nBen: drummer, black beard") },
             enabled = !running,
             minLines = 2,
             modifier = Modifier.fillMaxWidth()
@@ -73,7 +73,7 @@ fun DirectorPanel(projectId: String, blocked: Boolean) {
             minLines = 2,
             modifier = Modifier.fillMaxWidth()
         )
-        Hint("Beschreibe die Figuren in der Reihenfolge deiner Bilder, von links nach rechts. Mit Ort wird es ein Auftritt, ohne Ort eine Geschichte.")
+        Hint("Eine Zeile je Bild, von links nach rechts, mit „Name: Beschreibung“. Zwei Personen auf einem Bild kommen in dieselbe Zeile. Nur wer als „singer“ beschrieben ist, singt. Mit Ort wird es ein Auftritt, ohne Ort eine Geschichte.")
     }
 
     Panel(title = "Regie") {

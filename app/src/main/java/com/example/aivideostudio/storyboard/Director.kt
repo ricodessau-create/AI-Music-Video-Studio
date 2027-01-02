@@ -28,7 +28,8 @@ object Director {
         }
         append("\nWrite exactly ").append(count).append(" different camera shots in English that show what these lyrics mean, in order.\n")
         append("Each shot is one single line of 15 to 30 words: camera angle, who, clear visible action, place.\n")
-        if (section.isChorus || world.stage.isNotBlank() && section.lines.isNotEmpty()) append("In every second shot the lead character sings with an open mouth, seen close.\n")
+        if (section.isChorus || world.stage.isNotBlank() && section.lines.isNotEmpty()) append("In every second shot a singer sings, seen close and by name. Use only the singer that the overall idea names for this part.\n")
+        append("Only people described as singers ever sing. Musicians only play their instruments. Always write names, never 'the singer' or 'he'.\n")
         append("Answer only with the lines. No numbers, no titles, no quotes.")
     }
 

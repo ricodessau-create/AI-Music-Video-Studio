@@ -670,7 +670,7 @@ class RenderWorker(
         for ((index, take) in takes.withIndex()) {
             val takeScenes = take.shots.map { byId.getValue(it.sceneId) }
             val percent = index * 100 / takes.size
-            val label = "Abschnitt ${index + 1} von ${takes.size} (${take.shots.size} Einstellungen)"
+            val label = "Szene ${index + 1} von ${takes.size}"
             fun report(text: String) {
                 setProgressAsync(workDataOf(KEY_PROGRESS_PERCENT to percent, KEY_CURRENT_SCENE to text))
                 updateNotification(text, percent)

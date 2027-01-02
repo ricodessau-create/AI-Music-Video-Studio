@@ -11,8 +11,16 @@ data class Shot(
     val endSeconds: Double,
     val text: String,
     val sings: Boolean,
-    val imagePath: String?
-)
+    val imagePath: String?,
+    /** Wer zu sehen ist; nur gefüllt, wenn die Figuren Namen haben. */
+    val people: List<Person> = emptyList(),
+    val castKnown: Boolean = false,
+    /** Steht nur mit auf demselben Referenzbild, soll aber nicht auftauchen. */
+    val others: List<Person> = emptyList()
+) {
+    /** Plätze auf dem Referenzblatt; null = ganzes Blatt, leer = ohne Bild. */
+    val imageParts: List<Int>? get() = if (castKnown) people.mapNotNull { it.image }.distinct().sorted() else null
+}
 
 /** Aufeinanderfolgende Einstellungen, die in einem Durchlauf entstehen und deshalb zusammenpassen. */
 data class Take(val shots: List<Shot>) {
@@ -21,8 +29,8 @@ data class Take(val shots: List<Shot>) {
 }
 
 object Takes {
-    /** Laut Anleitung des Modells sind zwei bis vier Einstellungen je Durchlauf am besten. */
-    private const val MAX_SHOTS = 4
+    /** Eine Szene je Durchlauf: mehrere lässt das Modell ineinanderlaufen, dann sitzen Schnitte und Gesang nicht. */
+    private const val MAX_SHOTS = 1
     private val START = Regex("^take-(\\d+)-")
 
     fun group(shots: List<Shot>, maxSeconds: Double): List<Take> {
@@ -52,7 +60,14 @@ object Takes {
     /** Fließtext mit ausgeschriebenen Schnitten, so versteht das Modell mehrere Einstellungen. */
     fun prompt(take: Take, cast: String, stage: String, look: String): String = buildString {
         append("A photorealistic live-action music video, filmed with real cameras. ")
-        if (cast.isNotBlank()) {
+        val first = take.shots.first()
+        if (first.castKnown) {
+            if (first.people.isNotEmpty()) {
+                append(if (first.imagePath != null) "The reference sheet shows " else "The people in this video: ")
+                append(sentence((first.people + first.others).joinToString("; ") { "${it.name}, ${it.description}" }))
+                append("Only ").append(first.people.joinToString(" and ") { it.name }).append(" from this cast may appear. ")
+            }
+        } else if (cast.isNotBlank()) {
             if (take.shots.first().imagePath != null) append("The reference sheet shows, from left to right: ")
             else append("The people in this video: ")
             append(sentence(cast))
@@ -63,8 +78,14 @@ object Takes {
             append(if (index == 0) "The video opens with this shot: " else "A hard cut transitions to a new shot: ")
             append(sentence(shot.text))
             append(
-                if (shot.sings) "The lead singer performs on camera, lips and jaw moving exactly in time with the vocals of the song. "
-                else "Nobody sings on camera in this shot. "
+                when {
+                    shot.sings && shot.castKnown -> shot.people.first().name.let {
+                        "Only $it sings: steady frontal close-up of $it, face large and sharp, natural singing with small, " +
+                            "relaxed mouth movements in time with the vocals. Everybody else keeps their mouth closed. "
+                    }
+                    shot.sings -> "The lead singer performs on camera, natural singing with relaxed mouth movements in time with the vocals. "
+                    else -> "Nobody sings on camera in this shot, all mouths stay closed. "
+                }
             )
         }
         if (take.shots.size > 1) append("Faces, costumes, location and lighting stay the same across every cut.")

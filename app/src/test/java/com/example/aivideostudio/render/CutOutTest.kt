@@ -58,4 +58,14 @@ class CutOutTest {
     fun emptyPictureHasNoPortrait() {
         assertEquals(null, CutOut.portrait(IntArray(w * h), w, h, 1f))
     }
+
+    @Test
+    fun findsThePicturesOnTheSheet() {
+        val width = 10 + 32 + 20 + 32 + 5
+        val dark = 0xFF202020.toInt()
+        val row = IntArray(width) { x -> if (x in 10..41 || x in 62..93) -1 else dark }
+        val parts = CutOut.sheetParts(row + row, width, 2)
+        assertEquals(listOf(0..9, 42..61, 94..98), parts)
+        assertEquals(1, CutOut.sheetParts(IntArray(40) { dark }, 20, 2).size)
+    }
 }

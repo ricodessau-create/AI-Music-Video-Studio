@@ -24,6 +24,7 @@ import com.example.aivideostudio.data.GeneratedMediaType
 import com.example.aivideostudio.data.SceneEntity
 import com.example.aivideostudio.data.ProjectEntity
 import com.example.aivideostudio.horde.ScenePromptBuilder
+import com.example.aivideostudio.storyboard.Cast
 import com.example.aivideostudio.storyboard.SceneWorld
 import com.example.aivideostudio.storyboard.Shot
 import com.example.aivideostudio.storyboard.Take
@@ -84,8 +85,9 @@ class SceneGenerationOrchestrator(
     fun shots(project: ProjectEntity, sortedScenes: List<SceneEntity>): List<Shot> {
         val texts = promptBuilder(project)
             .actions(sortedScenes.map { ScenePromptBuilder.SceneInput(it.label, it.prompt) })
+        val people = Cast.parse(SceneWorld.load(context, project.id).cast)
         return sortedScenes.mapIndexed { index, scene ->
-            Shot(
+            val shot = Shot(
                 sceneId = scene.id,
                 startSeconds = scene.startTimeSeconds,
                 endSeconds = scene.endTimeSeconds,
@@ -93,6 +95,7 @@ class SceneGenerationOrchestrator(
                 sings = singingFor(project.songFilePath, scene) != null,
                 imagePath = scene.referenceImagePath ?: project.characterReferenceImagePath
             )
+            Cast.assign(shot, people)
         }
     }
 
@@ -112,9 +115,12 @@ class SceneGenerationOrchestrator(
         val (width, height) = Ltx.sizeFor(project.aspectRatio)
 
         onStatusUpdate("Bilder und Lied werden hochgeladen")
-        val imagePath = take.shots.first().imagePath
+        // Ein eigenes Bild der Szene gilt immer, vom gemeinsamen Blatt nur die Figuren dieser Szene.
+        val shot = take.shots.first()
+        val parts = shot.imageParts.takeIf { shot.imagePath == project.characterReferenceImagePath }
+        val imagePath = shot.imagePath.takeIf { parts == null || parts.isNotEmpty() }
         val sheetName = if (imagePath == null) null else {
-            val sheet = ReferenceImages.whole(imagePath, width, height)
+            val sheet = ReferenceImages.whole(imagePath, width, height, parts)
                 ?: return SceneGenerationResult.Failure("Referenzbild konnte nicht gelesen werden: $imagePath")
             when (val upload = client.uploadImage(sheet.first, sheet.second)) {
                 is ComfyUiUploadResult.Success -> upload.imageName
