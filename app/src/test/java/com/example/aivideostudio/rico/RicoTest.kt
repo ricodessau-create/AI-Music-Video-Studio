@@ -132,3 +132,13 @@ class RicoSchemaTest {
         assertTrue("\"required\":[\"action\",\"say\",\"number\",\"text\"]" in schema)
     }
 }
+
+class RicoCheckTest {
+    @Test fun plaudern_wird_nicht_vorgelesen() {
+        val talk = RicoAction(Step.SPEAK, "Erzähl mal.", "Erzähl mal.")
+        assertEquals(Step.ANSWER, RicoTalk.check(talk, "Ich hatte einen miesen Tag").step)
+        assertEquals(Step.SPEAK, RicoTalk.check(talk, "Sprich mit meiner Stimme: Erzähl mal.").step)
+        assertEquals(Step.ANSWER, RicoTalk.check(RicoAction(Step.PROJECTS, "Welches?", "Welches?"), "Hm").step)
+        assertEquals(Step.PROJECTS, RicoTalk.check(RicoAction(Step.PROJECTS, "Klar", "Saat"), "Öffne Saat").step)
+    }
+}
