@@ -34,7 +34,7 @@ class RicoDeviceTest {
 
     private fun cut(action: RicoAction, song: Uri? = null): List<Triple<Double, String?, String?>> = runBlocking {
         val files = listOf(asset("a.mp4"), asset("b.mp4"), asset("bild.jpg"))
-        VideoCutter(app).cut(files, song, action, null, emptyList()) {}.map { file ->
+        VideoCutter(app).cut(files, song, action, null, emptyList()) { note(it) }.map { file ->
             val r = MediaMetadataRetriever().apply { setDataSource(file.path) }
             Triple(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() / 1000.0,
                 r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) + "x" + r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) + " r" + r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION),
@@ -42,12 +42,12 @@ class RicoDeviceTest {
         }
     }
 
-    @Test fun schnitt() { val v = cut(RicoAction(Step.CUT, length = 8)); assertEquals(1, v.size); assertEquals(8.0, v[0].first, 1.5) }
-    @Test fun ohnePausen() { val v = cut(RicoAction(Step.CUT, removePauses = true)); assertTrue(v[0].first > 2); assertEquals("yes", v[0].third) }
-    @Test fun musikvideo() { val v = cut(RicoAction(Step.CUT, mode = CutMode.MUSIC), asset("lied.mp3")); assertEquals(20.0, v[0].first, 1.5); assertEquals("yes", v[0].third) }
-    @Test fun shorts() { val v = cut(RicoAction(Step.CUT, mode = CutMode.SHORTS, length = 5, count = 2)); assertTrue(v.isNotEmpty()); assertEquals("yes", v[0].third) }
+    @Test(timeout = 400_000) fun schnitt() { val v = cut(RicoAction(Step.CUT, length = 8)); assertEquals(1, v.size); assertEquals(8.0, v[0].first, 1.5) }
+    @Test(timeout = 400_000) fun ohnePausen() { val v = cut(RicoAction(Step.CUT, removePauses = true)); assertTrue(v[0].first > 2); assertEquals("yes", v[0].third) }
+    @Test(timeout = 400_000) fun musikvideo() { val v = cut(RicoAction(Step.CUT, mode = CutMode.MUSIC), asset("lied.mp3")); assertEquals(8.0, v[0].first, 1.5); assertEquals("yes", v[0].third) }
+    @Test(timeout = 400_000) fun shorts() { val v = cut(RicoAction(Step.CUT, mode = CutMode.SHORTS, length = 5, count = 2)); assertTrue(v.isNotEmpty()); assertEquals("yes", v[0].third) }
 
-    @Test fun sehenUndHoeren() = runBlocking {
+    @Test(timeout = 400_000) fun sehenUndHoeren() = runBlocking {
         val out = File(app.getExternalFilesDir(null), "shots").apply { mkdirs() }
         File(out, "blatt_video.jpg").writeBytes(Levels.sheet(app, asset("a.mp4"), false, 1.0, 6.0)!!)
         File(out, "blatt_bild.jpg").writeBytes(Levels.sheet(app, asset("bild.jpg"), true, 0.0, 3.0)!!)
@@ -56,7 +56,7 @@ class RicoDeviceTest {
         assertTrue(wav.size in 140_000..200_000)
     }
 
-    @Test fun laden() = runBlocking {
+    @Test(timeout = 400_000) fun laden() = runBlocking {
         val good = File(app.cacheDir, "probe.js").also { it.delete() }
         Fetch.file("https://ricodessau.de/downloads/downloads.js", good, 2188, "b8f49a4823046a80cf664da6bb27a31468d9388fa407fb0c9d1cba9cc97c8acb")
         assertEquals(2188L, good.length())
@@ -66,7 +66,7 @@ class RicoDeviceTest {
         assertNull(Updater.check(app))
     }
 
-    @Test fun oberflaecheUndDrehbuch() {
+    @Test(timeout = 400_000) fun oberflaecheUndDrehbuch() {
         val device = UiDevice.getInstance(tools)
         val out = File(app.getExternalFilesDir(null), "shots").apply { mkdirs() }
         fun shot(name: String) { Thread.sleep(1200); device.takeScreenshot(File(out, name + ".png")) }

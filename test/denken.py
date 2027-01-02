@@ -2,7 +2,7 @@ import json, base64, time, urllib.request, sys
 d = json.load(open('test/anfragen.json', encoding='utf-8'))
 schema = d['schema']
 def ask(messages, n, **extra):
-    body = {"messages":messages,"max_tokens":n,"temperature":0.5,"chat_template_kwargs":{"enable_thinking":False},**extra}
+    body = {"messages":messages,"max_tokens":n,"temperature":0.3,"chat_template_kwargs":{"enable_thinking":False},**extra}
     t = time.time()
     r = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', json.dumps(body).encode(), {'Content-Type':'application/json'})
     a = json.load(urllib.request.urlopen(r, timeout=900))['choices'][0]['message']['content'].strip()
@@ -23,11 +23,21 @@ for state, text, want in [
   ('videos','Schneide die Pausen raus und mach es hochkant','cut'),
   ('leer','Mach aus meinen Videos ein Musikvideo','answer'),
   ('leer','Merk dir, dass ich schnelle Schnitte mag','remember'),
-  ('videos','Ich will ein neues Musikvideo erzeugen: Eine Wikingerin steht am Fjord, singt zum Mond und ein Wolf kommt zu ihr','create')]:
+  ('videos','Ich will ein neues Musikvideo erzeugen: Eine Wikingerin steht am Fjord, singt zum Mond und ein Wolf kommt zu ihr','create'),
+  ('videos','Bastel mir was für TikTok daraus, 15 Sekunden','cut'),
+  ('videos','Ich will nur Szenen in denen der Hund läuft','cut'),
+  ('videos','Mach ein kurzes Video, 20 Sekunden','cut'),
+  ('projekt','Mach Szene 4 düsterer, mit Regen','scene'),
+  ('projekt','Szene 1 nochmal','redo'),
+  ('leer','Was kannst du alles?','answer'),
+  ('leer','Ich hatte heute einen echt miesen Tag','answer'),
+  ('leer','Sprich mit meiner Stimme: Hallo Leute, morgen ist Konzert','speak'),
+  ('leer','Zeig mir die fertigen Videos','videos'),
+  ('leer','Wo trage ich meinen Server ein?','server')]:
     a, t = ask([{"role":"system","content":d['system']},{"role":"user","content":text+d[state]}], 900, response_format={"type":"json_object","schema":schema})
     try: got = json.loads(a)['action']
     except Exception: got = 'KEIN JSON'
-    print('ERG', 'ok  ' if got==want else 'FALSCH', f'{t:.0f}s', want, '|', text, '->', a[:1500].replace('\n',' '), flush=True)
+    print('ERG', 'ok  ' if got==want else 'FALSCH', f'{t:.0f}s', want, '|', text, '->', a[:700].replace('\n',' '), flush=True)
 if len(sys.argv) > 1:
     for p in ['katze.jpg','kaffee.jpg','rakete.jpg']:
         a, t = ask([{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+b64(p)}},{"type":"text","text":d['note']}]}], 20)
