@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,11 +54,12 @@ import com.example.aivideostudio.ui.theme.Andromeda
 fun ProjectListScreen(
     onMenu: () -> Unit,
     onCreateNewProject: () -> Unit,
+    onRico: () -> Unit,
     onOpenProject: (String) -> Unit,
     viewModel: ProjectListViewModel = viewModel()
 ) {
     val projects by viewModel.projects.collectAsState()
-    ProjectListContent(projects, onMenu, onCreateNewProject, onOpenProject, viewModel::deleteProject)
+    ProjectListContent(projects, onMenu, onCreateNewProject, onRico, onOpenProject, viewModel::deleteProject)
 }
 
 @Composable
@@ -65,6 +67,7 @@ fun ProjectListContent(
     projects: List<ProjectEntity>,
     onMenu: () -> Unit,
     onCreate: () -> Unit,
+    onRico: () -> Unit,
     onOpen: (String) -> Unit,
     onDelete: (ProjectEntity) -> Unit
 ) {
@@ -84,13 +87,21 @@ fun ProjectListContent(
                 "Dein erstes Musikvideo",
                 "Wähle einen Song, lade deine Figuren hoch und beschreibe die Geschichte.",
                 Modifier.padding(padding)
-            ) { GradientButton("Neues Projekt", onCreate, icon = Icons.Filled.Add) }
+            ) {
+                GradientButton("Neues Projekt", onCreate, icon = Icons.Filled.Add)
+                TextButton(onClick = onRico) { Text("Oder erst mit Rico reden") }
+            }
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item { Hero() }
+                item {
+                    Panel(Modifier.clickable(onClick = onRico), title = "Mit Rico reden") {
+                        Hint("Videos schneiden, Shorts, deine Stimme und Ideen, direkt im Gespräch.")
+                    }
+                }
                 items(projects, key = { it.id }) { project ->
                     Panel(Modifier.clickable { onOpen(project.id) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

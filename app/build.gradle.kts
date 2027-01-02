@@ -12,8 +12,8 @@ android {
         applicationId = "de.ricodessau.musicvideostudio"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -58,6 +58,8 @@ android {
     }
 
     packaging {
+        // Ricos Programm wird als eigener Prozess gestartet und muss dafür entpackt vorliegen.
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

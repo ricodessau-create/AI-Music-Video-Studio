@@ -11,9 +11,9 @@ object RenderNotifications {
     const val CHANNEL_ID = "render_progress_channel"
     const val NOTIFICATION_ID = 4201
 
-    fun buildNotification(context: Context, contentText: String, progressPercent: Int): Notification {
+    fun buildNotification(context: Context, contentText: String, progressPercent: Int, title: String = "Musikvideo wird erstellt"): Notification {
         return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Musikvideo wird erstellt")
+            .setContentTitle(title)
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setOngoing(true)
@@ -22,10 +22,16 @@ object RenderNotifications {
             .build()
     }
 
-    fun buildForegroundInfo(context: Context, contentText: String, progressPercent: Int): ForegroundInfo {
-        val notification = buildNotification(context, contentText, progressPercent)
+    fun buildForegroundInfo(
+        context: Context,
+        contentText: String,
+        progressPercent: Int,
+        title: String = "Musikvideo wird erstellt",
+        id: Int = NOTIFICATION_ID
+    ): ForegroundInfo {
+        val notification = buildNotification(context, contentText, progressPercent, title)
         return ForegroundInfo(
-            NOTIFICATION_ID,
+            id,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )

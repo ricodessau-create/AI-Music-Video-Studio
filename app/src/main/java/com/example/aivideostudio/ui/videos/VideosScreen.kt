@@ -51,6 +51,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aivideostudio.di.ServiceLocator
+import com.example.aivideostudio.rico.VideoCutter
 import com.example.aivideostudio.ui.components.ConfirmDelete
 import com.example.aivideostudio.ui.components.EmptyState
 import com.example.aivideostudio.ui.components.GradientButton
@@ -91,14 +92,15 @@ class VideosViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun load(): List<VideoItem> {
         val directory = File(getApplication<Application>().getExternalFilesDir(null), "rendered_videos")
-        val files = directory.listFiles { file -> file.name.startsWith(PREFIX) && file.extension == "mp4" }.orEmpty()
+        val files = directory.listFiles { file -> (file.name.startsWith(PREFIX) || file.name.startsWith(VideoCutter.PREFIX)) && file.extension == "mp4" }.orEmpty()
         val date = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY)
         return files.sortedByDescending { it.lastModified() }.map { file ->
-            val project = repository.getProject(file.nameWithoutExtension.removePrefix(PREFIX))
+            val cut = file.name.startsWith(VideoCutter.PREFIX)
+            val project = if (cut) null else repository.getProject(file.nameWithoutExtension.removePrefix(PREFIX))
             val megabytes = (file.length() / 1_000_000).coerceAtLeast(1)
             VideoItem(
                 file,
-                project?.name ?: "Gelöschtes Projekt",
+                if (cut) file.nameWithoutExtension.removePrefix(VideoCutter.PREFIX).substringBefore('_') else project?.name ?: "Gelöschtes Projekt",
                 "${date.format(Date(file.lastModified()))}, $megabytes MB",
                 thumbnail(file)
             )

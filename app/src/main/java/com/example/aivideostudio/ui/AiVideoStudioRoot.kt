@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -36,6 +37,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.aivideostudio.rico.RicoScreen
 import com.example.aivideostudio.ui.components.AppMark
 import com.example.aivideostudio.ui.components.GradientButton
 import com.example.aivideostudio.ui.editor.SceneEditorScreen
@@ -51,6 +53,7 @@ import kotlinx.coroutines.launch
 
 object AiVideoStudioDestinations {
     const val PROJECT_LIST = "project_list"
+    const val RICO = "rico"
     const val NEW_PROJECT = "new_project"
     const val VIDEOS = "videos"
     const val SERVER = "server"
@@ -93,9 +96,11 @@ fun AiVideoStudioRoot() {
                 ProjectListScreen(
                     onMenu = openMenu,
                     onCreateNewProject = { go(AiVideoStudioDestinations.NEW_PROJECT) },
+                    onRico = { go(AiVideoStudioDestinations.RICO) },
                     onOpenProject = { navController.navigate(AiVideoStudioDestinations.sceneEditorRoute(it)) }
                 )
             }
+            composable(AiVideoStudioDestinations.RICO) { RicoScreen(onMenu = openMenu, onOpen = { navController.navigate(it) }) }
             composable(AiVideoStudioDestinations.NEW_PROJECT) {
                 NewProjectScreen(
                     onMenu = openMenu,
@@ -160,6 +165,7 @@ fun StudioDrawer(route: String?, onSelect: (String) -> Unit) {
             )
             HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Andromeda.Line)
             listOf(
+                Triple(AiVideoStudioDestinations.RICO, "Mit Rico reden", Icons.Filled.AutoAwesome),
                 Triple(AiVideoStudioDestinations.PROJECT_LIST, "Meine Projekte", Icons.Filled.Folder),
                 Triple(AiVideoStudioDestinations.VIDEOS, "Meine Videos", Icons.Filled.VideoLibrary),
                 Triple(AiVideoStudioDestinations.SERVER, "Server & Zugang", Icons.Filled.Dns),

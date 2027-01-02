@@ -1,0 +1,143 @@
+package com.example.aivideostudio.rico
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import java.nio.ByteOrder
+import kotlin.coroutines.coroutineContext
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Liest Lautstärke und Bildeindruck, ohne ganze Dateien in den Speicher zu laden. */
+object Levels {
+    private const val STEP = 0.01
+
+    /** Lautstärke in 10-ms-Schritten, 0 bis 1; null ohne Tonspur. */
+    suspend fun sound(context: Context, uri: Uri): Track? = withContext(Dispatchers.Default) {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(context, uri, null)
+            val index = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: return@withContext null
+            extractor.selectTrack(index)
+            val format = extractor.getTrackFormat(index)
+            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            codec = decoder
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+            var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            var float = false
+            val values = ArrayList<Float>()
+            var sum = 0.0
+            var count = 0
+            val info = MediaCodec.BufferInfo()
+            var fed = false
+            while (true) {
+                coroutineContext.ensureActive()
+                if (!fed) {
+                    val input = decoder.dequeueInputBuffer(5000)
+                    if (input >= 0) {
+                        val size = extractor.readSampleData(decoder.getInputBuffer(input)!!, 0)
+                        if (size < 0) {
+                            decoder.queueInputBuffer(input, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            fed = true
+                        } else {
+                            decoder.queueInputBuffer(input, 0, size, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val output = decoder.dequeueOutputBuffer(info, 5000)
+                if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val real = decoder.outputFormat
+                    rate = real.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    channels = real.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    float = real.containsKey(MediaFormat.KEY_PCM_ENCODING) && real.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+                } else if (output >= 0) {
+                    val buffer = decoder.getOutputBuffer(output)!!.order(ByteOrder.nativeOrder())
+                    buffer.position(info.offset)
+                    buffer.limit(info.offset + info.size)
+                    val window = max(1, (rate * STEP).toInt() * channels)
+                    val samples = info.size / if (float) 4 else 2
+                    repeat(samples) {
+                        val sample = if (float) buffer.float.toDouble() else buffer.short / 32768.0
+                        sum += sample * sample
+                        if (++count == window) {
+                            values.add(sqrt(sum / count).toFloat())
+                            sum = 0.0
+                            count = 0
+                        }
+                    }
+                    decoder.releaseOutputBuffer(output, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                }
+            }
+            // 11.025 und 22.05 kHz gehen nicht glatt auf, deshalb die echte Schrittweite.
+            Track((rate * STEP).toInt().toDouble() / rate, values.toFloatArray())
+        } finally {
+            runCatching { codec?.stop() }
+            codec?.release()
+            extractor.release()
+        }
+    }
+
+    suspend fun footage(context: Context, uri: Uri, sound: Boolean, pictures: Boolean, onPart: (Float) -> Unit): Footage = withContext(Dispatchers.Default) {
+        if (context.contentResolver.getType(uri)?.startsWith("image/") == true) return@withContext Footage(0.0, true, null, null, null)
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != null) { "Eine der Dateien ist kein Video." }
+            val duration = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) / 1000.0
+            require(duration > 0) { "Eine der Dateien kann nicht gelesen werden." }
+            var brightness: Track? = null
+            var change: Track? = null
+            if (pictures) {
+                val step = max(1.0, duration / 120)
+                val steps = max(1, (duration / step).toInt())
+                val light = FloatArray(steps)
+                val moved = FloatArray(steps)
+                var before: IntArray? = null
+                for (i in 0 until steps) {
+                    coroutineContext.ensureActive()
+                    val at = ((i + 0.5) * step * 1_000_000).toLong()
+                    val now = frame(retriever, at)?.let(::grey)
+                    light[i] = now?.average()?.toFloat() ?: light.getOrElse(i - 1) { 128f }
+                    val last = before
+                    moved[i] = if (now != null && last != null) now.indices.sumOf { abs(now[it] - last[it]) } / now.size.toFloat() else 10f
+                    before = now ?: before
+                    onPart((i + 1f) / steps)
+                }
+                brightness = Track(step, light)
+                change = Track(step, moved)
+            }
+            Footage(duration, false, brightness, change, if (sound) sound(context, uri) else null)
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun frame(retriever: MediaMetadataRetriever, at: Long): Bitmap? = runCatching {
+        if (Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST, 64, 64)
+        else retriever.getFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+    }.getOrNull()
+
+    private fun grey(bitmap: Bitmap): IntArray {
+        val small = Bitmap.createScaledBitmap(bitmap, 32, 32, true).copy(Bitmap.Config.ARGB_8888, false)
+        val pixels = IntArray(32 * 32)
+        small.getPixels(pixels, 0, 32, 0, 0, 32, 32)
+        return IntArray(pixels.size) { val p = pixels[it]; ((p shr 16 and 255) * 30 + (p shr 8 and 255) * 59 + (p and 255) * 11) / 100 }
+    }
+}

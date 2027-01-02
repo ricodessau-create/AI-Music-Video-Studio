@@ -106,7 +106,7 @@ fun NewProjectForm(uiState: NewProjectUiState, onMenu: () -> Unit, createProject
     val coroutineScope = rememberCoroutineScope()
 
     var projectName by rememberSaveable { mutableStateOf("Mein Musikvideo") }
-    var visualPrompt by rememberSaveable { mutableStateOf("") }
+    var visualPrompt by rememberSaveable { mutableStateOf(com.example.aivideostudio.rico.RicoDraft.take()) }
     var globalVisualStyle by rememberSaveable { mutableStateOf("dark fantasy, cinematic, dramatic lighting, high detail") }
     var negativePrompt by rememberSaveable { mutableStateOf("low quality, blurry, distorted, deformed, bad anatomy, duplicate, text, watermark, logo") }
     var selectedSongUri by remember { mutableStateOf<Uri?>(null) }
