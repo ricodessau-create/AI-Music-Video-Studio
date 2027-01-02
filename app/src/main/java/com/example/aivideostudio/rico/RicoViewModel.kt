@@ -169,7 +169,7 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
     fun addFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         _state.update { it.copy(files = it.files + uris) }
-        say("${_state.value.files.size} Aufnahmen sind dabei. Was soll ich daraus machen?")
+        say((if (_state.value.files.size == 1) "Eine Aufnahme ist dabei." else "${_state.value.files.size} Aufnahmen sind dabei.") + " Was soll ich daraus machen?")
     }
 
     fun setSong(uri: Uri?) {

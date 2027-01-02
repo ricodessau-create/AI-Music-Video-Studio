@@ -3,11 +3,17 @@ package com.example.aivideostudio.rico
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 enum class Step(val key: String) {
     ANSWER("answer"), CUT("cut"), CREATE("create"), SPEAK("speak"), VOICE("voice"), FORGET_VOICE("forget_voice"),
@@ -34,6 +40,44 @@ data class RicoAction(
 
 object RicoTalk {
     private val FORMATS = listOf("16:9", "9:16", "1:1")
+
+    /** Je Schritt eine eigene Form, damit keine nötige Angabe fehlen kann. */
+    val SCHEMA: JsonObject = buildJsonObject {
+        putJsonArray("anyOf") {
+            Step.entries.forEach { step ->
+                val needed = when (step) {
+                    Step.CUT -> listOf("mode")
+                    Step.SCENE -> listOf("number", "text")
+                    Step.REDO -> listOf("number")
+                    Step.CREATE, Step.SPEAK, Step.REMEMBER, Step.PROJECTS -> listOf("text")
+                    else -> emptyList()
+                }
+                val optional = when (step) {
+                    Step.CUT -> listOf("wish", "length", "format", "removePauses", "count")
+                    Step.CREATE -> listOf("format")
+                    else -> emptyList()
+                }
+                addJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("action") { put("const", step.key) }
+                        putJsonObject("say") { put("type", "string") }
+                        (needed + optional).forEach { name ->
+                            putJsonObject(name) {
+                                put("type", when (name) { "number", "length", "count" -> "integer"; "removePauses" -> "boolean"; else -> "string" })
+                                if (name == "text" && step != Step.PROJECTS) put("minLength", 5)
+                                val choices = when (name) { "mode" -> CutMode.entries.map { it.key }; "format" -> FORMATS; else -> null }
+                                if (choices != null) putJsonArray("enum") { choices.forEach { add(it) } }
+                            }
+                        }
+                    }
+                    putJsonArray("required") { (listOf("action", "say") + needed).forEach { add(it) } }
+                    put("additionalProperties", false)
+                }
+            }
+        }
+    }
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** Bleibt je Gespräch gleich, damit das Modell den Anfang nur einmal lesen muss. */
@@ -46,15 +90,17 @@ object RicoTalk {
         append("\nDecide the single next step. Answer with one JSON object and nothing else. \"say\" is your reply in German: short when something starts, as long as useful when you talk or explain.\n")
         append("Steps:\n")
         append("{\"action\":\"answer\",\"say\":\"\"} for normal conversation, questions, advice, or when files are missing\n")
-        append("{\"action\":\"cut\",\"say\":\"\",\"mode\":\"footage|music|shorts\",\"wish\":\"\",\"length\":30,\"format\":\"16:9|9:16|1:1\",\"removePauses\":false,\"count\":3} to edit the user's added videos; music needs an added song; wish only if the user says what the clips should show\n")
-        append("{\"action\":\"create\",\"say\":\"\",\"text\":\"\"} to generate a new music video for a song on a rented server; text is the full story in English, one paragraph per song part\n")
+        append("{\"action\":\"cut\",\"say\":\"\",\"mode\":\"footage|music|shorts\",\"wish\":\"\",\"length\":30,\"format\":\"16:9|9:16|1:1\",\"removePauses\":false,\"count\":3} to edit the videos the user has added, also when they want a music video made from them. ")
+        append("mode: footage = one normal video, music = cut to the beat of the added song, shorts = several separate clips for TikTok or Reels. wish = what the clips should show, only if the user says so\n")
+        append("{\"action\":\"create\",\"say\":\"\",\"text\":\"\"} to invent completely new pictures with AI for a song; text is the full story in English, one paragraph per song part, at least six paragraphs, each with who, visible action and place\n")
         append("{\"action\":\"scene\",\"say\":\"\",\"number\":1,\"text\":\"\"} to rewrite one scene of the open project; text is one English sentence: camera, who, visible action, place\n")
         append("{\"action\":\"redo\",\"say\":\"\",\"number\":1} to generate one scene of the open project again on the server\n")
         append("{\"action\":\"produce\",\"say\":\"\"} only if a project is open and the user clearly wants the whole video generated now\n")
         append("{\"action\":\"speak\",\"say\":\"\",\"text\":\"\"} to speak a German text with the user's own cloned voice; write the full text yourself if they only give a topic\n")
-        append("{\"action\":\"remember\",\"say\":\"\",\"text\":\"\"} if the user states a lasting taste or rule\n")
+        append("{\"action\":\"remember\",\"say\":\"\",\"text\":\"\"} if the user states a lasting taste or rule; text is that rule\n")
+        append("{\"action\":\"projects\",\"say\":\"\",\"text\":\"\"} to open a music video project; text is its name, or empty for the list\n")
         append("{\"action\":\"voice\",\"say\":\"\"} to record the user's own voice, \"forget_voice\" deletes it, \"learned\" shows what you remember, ")
-        append("\"projects\" opens the music video projects, or with text a project by its name, \"videos\" the finished videos, \"server\" the server settings\n")
+        append("\"videos\" opens the finished videos, \"server\" the server settings\n")
         append("Leave out fields the user did not decide.")
         if (notes.isNotEmpty()) append("\nRemembered about the user:\n").append(notes.joinToString("\n") { "- $it" })
     }
