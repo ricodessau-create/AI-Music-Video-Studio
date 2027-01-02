@@ -83,3 +83,44 @@ class RicoTest {
         assertFalse(VoiceText.matches(reading.text.replace(reading.words[0], "").replace(reading.words[1], ""), reading))
     }
 }
+
+class RicoMoreTest {
+    @Test fun aendert_szenen_nur_mit_nummer_und_text() {
+        assertEquals(RicoAction(Step.SCENE, "Ok", "A wolf howls.", number = 3), RicoTalk.parse("{\"action\":\"scene\",\"say\":\"Ok\",\"number\":3,\"text\":\"A wolf howls.\"}"))
+        assertEquals(Step.ANSWER, RicoTalk.parse("{\"action\":\"scene\",\"say\":\"Ok\",\"text\":\"A wolf\"}").step)
+        assertEquals(Step.ANSWER, RicoTalk.parse("{\"action\":\"redo\",\"say\":\"Welche?\"}").step)
+        assertEquals("lustig", RicoTalk.parse("{\"action\":\"cut\",\"say\":\"\",\"wish\":\"lustig\"}").wish)
+    }
+
+    @Test fun langes_drehbuch_passt_ins_gedaechtnis() {
+        val state = RicoTalk.state(0, true, false, "Saat", List(70) { "Wide shot of Freja at the fjord ".repeat(10) })
+        assertTrue(state.length < 3600 && "\n70. " in state)
+        assertTrue("no project open" in RicoTalk.state(0, false, false))
+    }
+
+    @Test fun liest_noten_und_reihenfolge() {
+        assertEquals(0.7, Judge.parseRating("7")!!, 0.0); assertEquals(1.0, Judge.parseRating("Rating: 10/10")!!, 0.0)
+        assertEquals(null, Judge.parseRating("gut"))
+        assertEquals(listOf(2, 0, 1, 3), Judge.parseOrder("3, 1, 3, 9, 2", 4))
+    }
+
+    @Test fun rechnet_ton_um() {
+        val pcm = Judge.to16k(FloatArray(48_000) { 0.5f }, 48_000)
+        assertEquals(32_000, pcm.size)
+        val value = (pcm[100].toInt() and 255) or (pcm[101].toInt() shl 8)
+        assertEquals(16383, value)
+        assertEquals(32_000, Judge.to16k(FloatArray(8_000) { 0f }, 8_000).size)
+    }
+
+    @Test fun findet_nur_gueltige_updates() {
+        val hash = "a".repeat(64)
+        fun list(version: String, file: String = "Music.apk", sha: String = hash, app: String = "music-video-studio") =
+            "[{\"app\":\"video-studio\",\"system\":\"win\",\"version\":\"9\"},{\"app\":\"$app\",\"system\":\"android\",\"version\":\"$version\",\"datei\":\"$file\",\"sha256\":\"$sha\",\"groesse\":12}]"
+        assertEquals(AppUpdate("1.10.0", "Music.apk", 12, hash), UpdateList.find(list("1.10.0"), "1.9.3"))
+        assertEquals(null, UpdateList.find(list("1.5.0"), "1.5.0"))
+        assertEquals(null, UpdateList.find(list("1.6.0", file = "../x.apk"), "1.5.0"))
+        assertEquals(null, UpdateList.find(list("1.6.0", sha = "kurz"), "1.5.0"))
+        assertEquals(null, UpdateList.find(list("1.6.0", app = "anders"), "1.5.0"))
+        assertFalse(UpdateList.newer("neu", "1.0"))
+    }
+}

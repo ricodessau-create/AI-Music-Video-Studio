@@ -1,16 +1,33 @@
 package com.example.aivideostudio.rico
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.example.aivideostudio.comfyui.ComfyUiClient
 import com.example.aivideostudio.comfyui.ComfyUiConnectionConfig
 import com.example.aivideostudio.comfyui.ComfyUiSettings
 import com.example.aivideostudio.comfyui.DirectorWorkflows
+import com.example.aivideostudio.comfyui.WorkflowRepository
+import com.example.aivideostudio.data.DEFAULT_NEGATIVE
+import com.example.aivideostudio.data.DEFAULT_STYLE
+import com.example.aivideostudio.data.GenerationStatus
+import com.example.aivideostudio.data.RenderMode
+import com.example.aivideostudio.data.SceneEntity
+import com.example.aivideostudio.data.createWithScenes
+import com.example.aivideostudio.data.outdated
+import com.example.aivideostudio.di.ServiceLocator
+import com.example.aivideostudio.render.RenderWorker
+import com.example.aivideostudio.render.SingleSceneRegenerationWorker
 import com.example.aivideostudio.ui.AiVideoStudioDestinations
+import com.example.aivideostudio.util.FileCopyUtils
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +35,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,16 +45,25 @@ import kotlinx.coroutines.withContext
 /** Die Geschichte, die Rico für ein neues Projekt geschrieben hat. */
 object RicoDraft {
     private var story = ""
-    fun put(text: String) { story = text }
+    private var song: Uri? = null
+    fun put(text: String, song: Uri?) { story = text; this.song = song }
+    fun takeSong(): Uri? = song.also { song = null }
     fun take(): String = story.also { story = "" }
 }
 
 sealed interface Entry {
     data class Say(val mine: Boolean, val text: String, val error: Boolean = false) : Entry
     data class Load(val pack: Pack, val size: String) : Entry
-    data class Result(val file: File) : Entry
+    data class Result(val file: File, val title: String? = null) : Entry
     data class Record(val reading: Reading) : Entry
-    data object Draft : Entry
+    data class Draft(val story: String, val format: String) : Entry
+    /** Zeigt immer den aktuellen Stand des offenen Projekts. */
+    data object Project : Entry
+}
+
+/** Das offene Projekt; [percent] ist gesetzt, solange das Video entsteht. */
+data class OpenProject(val id: String, val name: String, val scenes: List<SceneEntity>, val percent: Int? = null, val step: String = "") {
+    val done get() = scenes.count { it.generationStatus == GenerationStatus.GENERATED.name }
 }
 
 data class RicoState(
@@ -46,7 +74,8 @@ data class RicoState(
     val recording: Boolean = false,
     val loading: Int? = null,
     val talkReady: Boolean = false,
-    val mode: String = ""
+    val mode: String = "",
+    val project: OpenProject? = null
 )
 
 class RicoViewModel(application: Application) : AndroidViewModel(application) {
@@ -62,9 +91,16 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
     private var job: Job? = null
     @Volatile private var stopRecording = false
     private var loadingPack: Pack? = null
+    /** Der Schnitt, der auf Ricos Augen und Ohren wartet. */
+    private var waiting: RicoAction? = null
+    private val repository = ServiceLocator.getProjectRepository(application)
+    private val jobs = WorkManager.getInstance(application)
+    private val settings = application.getSharedPreferences("rico", Context.MODE_PRIVATE)
+    private var projectJob: Job? = null
 
     init {
         say("Hallo, ich bin Rico. Sag mir einfach, was du willst: Videos schneiden, ein Musikvideo oder Shorts bauen, deine Stimme klonen oder Ideen für dein nächstes Lied sammeln.")
+        settings.getString("project", null)?.let { id -> viewModelScope.launch { if (repository.getProject(id) != null) show(id) } }
         refresh()
         val problem = RicoModels.problem(context)
         if (!_state.value.talkReady) {
@@ -89,7 +125,12 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
                 if (finished == null) return
                 if (info?.state == WorkInfo.State.SUCCEEDED) {
                     _state.update { s -> s.copy(entries = s.entries.filterNot { it is Entry.Load }) }
-                    if (finished == Pack.VOICE) startVoice() else say("Fertig, jetzt kannst du frei mit mir reden. Beim ersten Mal brauche ich einen Moment zum Aufwachen.")
+                    if (finished == Pack.VOICE) startVoice() else if (finished == Pack.SENSES) {
+                        val action = waiting
+                        waiting = null
+                        say("Fertig, jetzt kann ich auch sehen und hören.")
+                        if (action != null) run(action)
+                    } else say("Fertig, jetzt kannst du frei mit mir reden. Beim ersten Mal brauche ich einen Moment zum Aufwachen.")
                 } else if (info?.state == WorkInfo.State.FAILED) {
                     say(info.outputData.getString(RicoDownloadWorker.KEY_ERROR) ?: "Der Download ist fehlgeschlagen.", error = true)
                 }
@@ -178,7 +219,7 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
         if (!offline && serverUrl().isBlank()) return RicoTalk.local(text)
         val history = _state.value.entries.filterIsInstance<Entry.Say>().filterNot { it.error }.map { Turn(it.mine, it.text) }
             .dropWhile { !it.mine }.takeLast(12).dropWhile { !it.mine }
-        val appState = RicoTalk.state(_state.value.files.size, _state.value.song != null, voice.exists())
+        val appState = RicoTalk.state(_state.value.files.size, _state.value.song != null, voice.exists(), _state.value.project?.name, _state.value.project?.scenes.orEmpty().map { it.prompt })
         val system = RicoTalk.system(notes(), offline)
         val answer = if (offline) {
             brain.talk(system, merge(history), appState) { partial -> RicoTalk.partialSay(partial).takeIf { it.isNotBlank() }?.let(::status) }
@@ -207,10 +248,12 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
             Step.ANSWER -> say(action.say)
             Step.CUT -> cut(action)
             Step.CREATE -> {
-                RicoDraft.put(action.text)
                 say(action.say.ifBlank { "Ich habe dir die Geschichte geschrieben." } + "\n\n" + action.text)
-                _state.update { it.copy(entries = it.entries + Entry.Draft) }
+                _state.update { it.copy(entries = it.entries + Entry.Draft(action.text, action.format ?: "16:9")) }
             }
+            Step.SCENE -> changeScene(action)
+            Step.REDO -> redo(action)
+            Step.PRODUCE -> withProject { say(action.say); showCard() }
             Step.VOICE -> { say(action.say); startVoice() }
             Step.FORGET_VOICE -> { voice.forget(); say("Deine Stimme ist gelöscht.") }
             Step.SPEAK -> speak(action)
@@ -220,7 +263,7 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
             }
             Step.LEARNED -> notes().let { list -> say(if (list.isEmpty()) "Ich habe mir noch nichts gemerkt." else "Das habe ich mir gemerkt:\n" + list.joinToString("\n") { "• $it" } + "\n\nSchreib „Vergiss alles“, dann lösche ich es.") }
             Step.SERVER -> { say(action.say); _open.send(AiVideoStudioDestinations.SERVER) }
-            Step.PROJECTS -> { say(action.say); _open.send(AiVideoStudioDestinations.PROJECT_LIST) }
+            Step.PROJECTS -> pickProject(action)
             Step.VIDEOS -> { say(action.say); _open.send(AiVideoStudioDestinations.VIDEOS) }
         }
     }
@@ -234,11 +277,19 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
         val state = _state.value
         if (state.files.isEmpty()) return say("Füge zuerst deine Videos hinzu, unten links über das Plus.")
         if (action.mode == CutMode.MUSIC && state.song == null) return say("Für ein Musikvideo brauche ich noch das Lied. Tippe unten auf die Note.")
+        val able = RicoModels.problem(context) == null
+        val senses = able && RicoModels.ready(context, Pack.SENSES)
+        // Ein Wunsch braucht Augen; Shorts werden mit Ohren besser, gehen aber auch ohne.
+        if (action.wish.isNotBlank() && action.mode != CutMode.SHORTS && able && !senses) {
+            waiting = action
+            say("Dafür muss ich mir deine Szenen wirklich ansehen. Lade dazu einmal meine Augen und Ohren, danach schneide ich gleich los.")
+            return need(Pack.SENSES)
+        }
+        if (action.wish.isNotBlank() && !senses) say("Auf diesem Handy kann ich nicht in die Aufnahmen hineinsehen. Ich wähle deshalb nur nach Schärfe, Helligkeit, Bewegung und Ton aus.")
         say(action.say.ifBlank { "Ich schneide." })
-        // Das Sprachmodell macht Platz für den Videoschnitt.
         brain.sleep()
         status("Ich sehe mir die Aufnahmen an")
-        val made = VideoCutter(context).cut(state.files, state.song, action, ::status)
+        val made = VideoCutter(context).cut(state.files, state.song, action, brain.takeIf { senses && (action.wish.isNotBlank() || action.mode == CutMode.SHORTS) }, notes(), ::status)
         _state.update { s -> s.copy(entries = s.entries + Entry.Say(false, if (made.size == 1) "Fertig. Du findest es auch unter „Meine Videos“." else "Fertig, ${made.size} Videos. Du findest sie auch unter „Meine Videos“.") + made.map { Entry.Result(it) }) }
     }
 
@@ -276,8 +327,155 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(entries = it.entries + Entry.Result(file)) }
     }
 
-    fun openProject() {
+    /** Über das Formular lassen sich noch Figurenbilder und Stil wählen. */
+    fun openForm(draft: Entry.Draft) {
+        RicoDraft.put(draft.story, _state.value.song)
         _open.trySend(AiVideoStudioDestinations.NEW_PROJECT)
+    }
+
+    fun createProject(draft: Entry.Draft) {
+        val song = _state.value.song ?: return say("Dafür brauche ich noch das Lied. Tippe unten auf die Note.")
+        work("Ich höre mir das Lied an und schreibe das Drehbuch") {
+            val path = withContext(Dispatchers.IO) { FileCopyUtils.copyUriToInternalStorage(context, song, "song_input") } ?: error("Das Lied ließ sich nicht öffnen.")
+            val url = serverUrl()
+            val id = repository.createWithScenes(
+                name = withContext(Dispatchers.IO) { songName(song) },
+                songFilePath = path,
+                story = draft.story,
+                resolutionLabel = "1080p",
+                aspectRatio = draft.format,
+                renderMode = if (url.isBlank()) RenderMode.AIHORDE else RenderMode.COMFYUI,
+                comfyUiBaseUrl = url.ifBlank { null },
+                style = DEFAULT_STYLE,
+                negativePrompt = DEFAULT_NEGATIVE,
+                characterReferenceImagePath = null,
+                workflowId = withContext(Dispatchers.IO) { WorkflowRepository().listWorkflows(context).firstOrNull()?.id },
+                manualGenre = null
+            )
+            _state.update { s -> s.copy(entries = s.entries.filterNot { it is Entry.Draft }) }
+            say("Das Drehbuch steht. Sag mir, was ich ändern soll, zum Beispiel „Szene 3 soll nachts am Fjord spielen“.")
+            show(id)
+        }
+    }
+
+    private fun songName(uri: Uri): String =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }?.substringBeforeLast('.')?.ifBlank { null } ?: "Mein Musikvideo"
+
+    /** Öffnet ein Projekt im Chat und verfolgt Szenen und Fortschritt. */
+    private suspend fun show(id: String) {
+        val project = repository.getProject(id) ?: return
+        settings.edit().putString("project", id).apply()
+        projectJob?.cancel()
+        _state.update { it.copy(project = OpenProject(id, project.name, repository.getScenes(id))) }
+        showCard()
+        projectJob = viewModelScope.launch {
+            var running = false
+            combine(repository.observeScenes(id), jobs.getWorkInfosForUniqueWorkFlow(RenderWorker.workName(id))) { scenes, infos -> scenes to infos.firstOrNull() }.collect { (scenes, info) ->
+                val active = info != null && !info.state.isFinished
+                _state.update {
+                    it.copy(project = OpenProject(
+                        id, project.name, scenes.sortedBy { scene -> scene.orderIndex },
+                        if (active) info!!.progress.getInt(RenderWorker.KEY_PROGRESS_PERCENT, 0) else null,
+                        info?.progress?.getString(RenderWorker.KEY_CURRENT_SCENE).orEmpty()
+                    ))
+                }
+                if (running && info?.state == WorkInfo.State.SUCCEEDED) {
+                    info.outputData.getString(RenderWorker.KEY_OUTPUT_PATH)?.let { path ->
+                        say("Dein Video „${project.name}“ ist fertig.")
+                        _state.update { it.copy(entries = it.entries + Entry.Result(File(path), project.name)) }
+                    }
+                }
+                if (running && info?.state == WorkInfo.State.FAILED) say(info.outputData.getString(RenderWorker.KEY_ERROR_MESSAGE) ?: "Das Video konnte nicht erzeugt werden.", error = true)
+                running = active
+            }
+        }
+    }
+
+    private fun showCard() = _state.update { s -> s.copy(entries = s.entries.filterNot { it is Entry.Project } + Entry.Project) }
+
+    private suspend fun withProject(block: suspend (OpenProject) -> Unit) {
+        val open = _state.value.project
+        if (open != null && repository.getProject(open.id) != null) return block(open)
+        val names = repository.observeProjects().first().take(10).joinToString("\n") { "• ${it.name}" }
+        say(if (names.isEmpty()) "Es gibt noch kein Projekt. Erzähl mir die Idee und füge dein Lied hinzu, dann lege ich eins an." else "Welches Projekt meinst du?\n$names")
+    }
+
+    private suspend fun pickProject(action: RicoAction) {
+        val found = action.text.takeIf { it.isNotBlank() }?.let { name ->
+            val all = repository.observeProjects().first()
+            all.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: all.firstOrNull { it.name.contains(name, ignoreCase = true) }
+        }
+        say(action.say)
+        if (found != null) show(found.id) else _open.send(AiVideoStudioDestinations.PROJECT_LIST)
+    }
+
+    private suspend fun changeScene(action: RicoAction) = withScene(action.number) { _, scene ->
+        repository.updateScene(scene.copy(prompt = action.text).outdated())
+        say(action.say.ifBlank { "Szene ${action.number} ist geändert." } + "\n\nSzene ${action.number}: ${action.text}")
+        showCard()
+    }
+
+    private suspend fun redo(action: RicoAction) = withScene(action.number) { open, scene ->
+        useCurrentServer(open.id)
+        if (repository.getProject(open.id)?.renderMode != RenderMode.COMFYUI.name) return@withScene say("Einzelne Szenen kann nur dein GPU-Server neu erzeugen. Trag ihn unter „Server & Zugang“ ein.")
+        say(action.say.ifBlank { "Ich erzeuge Szene ${action.number} neu. Ich sage Bescheid, wenn sie fertig ist." })
+        val request = OneTimeWorkRequestBuilder<SingleSceneRegenerationWorker>().setInputData(
+            workDataOf(
+                SingleSceneRegenerationWorker.KEY_PROJECT_ID to open.id,
+                SingleSceneRegenerationWorker.KEY_SCENE_ID to scene.id,
+                SingleSceneRegenerationWorker.KEY_USE_NEW_SEED to true
+            )
+        ).build()
+        jobs.enqueueUniqueWork("scene_job_${open.id}", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        viewModelScope.launch {
+            val result = jobs.getWorkInfoByIdFlow(request.id).first { it != null && it.state.isFinished }
+            if (result.state != WorkInfo.State.SUCCEEDED) {
+                return@launch say(result.outputData.getString(SingleSceneRegenerationWorker.KEY_ERROR_MESSAGE) ?: "Szene ${action.number} wurde nicht fertig.", error = true)
+            }
+            say("Szene ${action.number} ist fertig.")
+            val path = repository.getScenes(open.id).firstOrNull { it.id == scene.id }?.generatedMediaPath
+            if (path != null) _state.update { it.copy(entries = it.entries + Entry.Result(File(path), "Szene ${action.number}")) }
+        }
+    }
+
+    private suspend fun withScene(number: Int, block: suspend (OpenProject, SceneEntity) -> Unit) = withProject { open ->
+        val scene = repository.getScenes(open.id).sortedBy { it.orderIndex }.getOrNull(number - 1)
+        when {
+            open.percent != null -> say("Das Video entsteht gerade. Halte es zuerst an, dann ändere ich die Szene.")
+            scene == null -> say("Szene $number gibt es nicht. Das Projekt hat ${open.scenes.size} Szenen.")
+            else -> block(open, scene)
+        }
+    }
+
+    /** Ein gemieteter Server hat jedes Mal eine neue Adresse. */
+    private suspend fun useCurrentServer(projectId: String) {
+        val project = repository.getProject(projectId) ?: return
+        val url = serverUrl()
+        if (url.isBlank() || project.renderMode == RenderMode.COMFYUI.name && project.comfyUiBaseUrl == url) return
+        val workflow = project.selectedWorkflowId ?: withContext(Dispatchers.IO) { WorkflowRepository().listWorkflows(context).firstOrNull()?.id }
+        repository.updateProjectSettings(project, RenderMode.COMFYUI, url, workflow)
+    }
+
+    /** Startet erst nach dem Tippen, denn ein gemieteter Server kostet Geld. */
+    fun produce() {
+        val open = _state.value.project ?: return
+        if (open.percent != null) return
+        viewModelScope.launch {
+            useCurrentServer(open.id)
+            jobs.enqueueUniqueWork(
+                RenderWorker.workName(open.id), ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<RenderWorker>().setInputData(workDataOf(RenderWorker.KEY_PROJECT_ID to open.id)).addTag(RenderWorker.workName(open.id)).build()
+            )
+        }
+    }
+
+    fun stopProducing() {
+        _state.value.project?.let { jobs.cancelUniqueWork(RenderWorker.workName(it.id)) }
+    }
+
+    fun openScenes() {
+        _state.value.project?.let { _open.trySend(AiVideoStudioDestinations.sceneEditorRoute(it.id)) }
     }
 
     /** Im Hintergrund würde das Modell nur Speicher belegen. */

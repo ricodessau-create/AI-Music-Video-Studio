@@ -12,21 +12,12 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.aivideostudio.render.RenderNotifications
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 data class ModelFile(val url: String, val name: String, val size: Long, val sha256: String)
 
-enum class Pack { TALK, VOICE }
+enum class Pack { TALK, SENSES, VOICE }
 
 /** Ricos Modelle. Sie werden einmal geladen und liegen nur in der App. */
 object RicoModels {
@@ -78,6 +69,7 @@ object RicoModels {
 
     fun files(context: Context, pack: Pack) = when (pack) {
         Pack.TALK -> listOf(mind(context))
+        Pack.SENSES -> listOf(mind(context), ears(context))
         Pack.VOICE -> listOf(mind(context), ears(context), SPEAKER, SPEAKER_VOICE)
     }
 
@@ -89,59 +81,14 @@ object RicoModels {
     fun missingBytes(context: Context, pack: Pack): Long =
         files(context, pack).filterNot { present(context, it) }.sumOf { it.size - part(context, it).length() }
 
-    fun part(context: Context, model: ModelFile) = File(directory(context), model.name + ".teil")
+    fun part(context: Context, model: ModelFile) = Fetch.part(file(context, model))
     fun gigabytes(bytes: Long) = "%.1f GB".format(java.util.Locale.GERMANY, bytes / 1e9)
 
-    /** Setzt einen abgebrochenen Download fort und prüft die Datei, bevor sie benutzt wird. */
-    suspend fun download(context: Context, model: ModelFile, onBytes: suspend (Long) -> Unit) = withContext(Dispatchers.IO) {
-        if (present(context, model)) return@withContext
-        directory(context).mkdirs()
-        val part = part(context, model)
-        if (part.length() > model.size) part.delete()
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(1 shl 18)
-        if (part.exists()) part.inputStream().use { input ->
-            while (true) {
-                coroutineContext.ensureActive()
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        var done = part.length()
-        if (done < model.size) {
-            val request = Request.Builder().url(model.url).apply { if (done > 0) header("Range", "bytes=$done-") }.build()
-            CLIENT.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("Der Download antwortet mit ${response.code}.")
-                if (done > 0 && response.code != 206) {
-                    part.delete(); digest.reset(); done = 0
-                }
-                val input = response.body?.byteStream() ?: throw IOException("Der Download ist leer.")
-                FileOutputStream(part, true).use { output ->
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        done += read
-                        onBytes(done)
-                    }
-                }
-            }
-        }
-        if (done < model.size) throw IOException("Die Verbindung ist abgebrochen. Tippe noch einmal auf Laden, es geht dort weiter.")
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }
-        if (done != model.size || hash != model.sha256) {
-            part.delete()
-            throw IOException("Die Datei kam beschädigt an. Bitte lade sie noch einmal.")
-        }
-        if (!part.renameTo(file(context, model))) throw IOException("Die Datei konnte nicht gespeichert werden.")
-    }
+    suspend fun download(context: Context, model: ModelFile, onBytes: suspend (Long) -> Unit) =
+        Fetch.file(model.url, file(context, model), model.size, model.sha256, onBytes)
 
     fun freeBytes(context: Context): Long = directory(context).let { it.mkdirs(); StatFs(it.path).availableBytes }
 
-    private val CLIENT = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 }
 
 /** Lädt im Hintergrund weiter, auch wenn die App zu ist. */

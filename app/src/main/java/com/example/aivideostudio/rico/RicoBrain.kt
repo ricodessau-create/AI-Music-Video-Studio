@@ -68,16 +68,27 @@ class RicoBrain(private val context: Context) {
         }
     }
 
-    suspend fun listen(wav: ByteArray): String = ask(ears = true, maxTokens = 300, onText = {}) {
+    suspend fun listen(wav: ByteArray): String = sense(VoiceText.TRANSCRIBE, 300) {
+        put("type", "input_audio")
+        putJsonObject("input_audio") { put("data", Base64.encodeToString(wav, Base64.NO_WRAP)); put("format", "wav") }
+    }
+
+    suspend fun look(jpeg: ByteArray, question: String): String = sense(question, 20) {
+        put("type", "image_url")
+        putJsonObject("image_url") { put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP)) }
+    }
+
+    suspend fun answer(question: String, maxTokens: Int): String = ask(ears = mind?.ears == true, maxTokens = maxTokens, onText = {}) {
+        putJsonArray("messages") { addJsonObject { put("role", "user"); put("content", question) } }
+    }
+
+    private suspend fun sense(question: String, maxTokens: Int, part: JsonObjectBuilder.() -> Unit): String = ask(ears = true, maxTokens = maxTokens, onText = {}) {
         putJsonArray("messages") {
             addJsonObject {
                 put("role", "user")
                 putJsonArray("content") {
-                    addJsonObject {
-                        put("type", "input_audio")
-                        putJsonObject("input_audio") { put("data", Base64.encodeToString(wav, Base64.NO_WRAP)); put("format", "wav") }
-                    }
-                    addJsonObject { put("type", "text"); put("text", VoiceText.TRANSCRIBE) }
+                    addJsonObject(part)
+                    addJsonObject { put("type", "text"); put("text", question) }
                 }
             }
         }
@@ -212,6 +223,8 @@ class RicoBrain(private val context: Context) {
                 putJsonObject("format") { put("type", "string"); putJsonArray("enum") { listOf("16:9", "9:16", "1:1").forEach { add(it) } } }
                 putJsonObject("removePauses") { put("type", "boolean") }
                 putJsonObject("count") { put("type", "integer") }
+                putJsonObject("wish") { put("type", "string") }
+                putJsonObject("number") { put("type", "integer") }
             }
             putJsonArray("required") { add("action"); add("say") }
         }

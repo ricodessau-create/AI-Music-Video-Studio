@@ -730,6 +730,8 @@ class RenderWorker(
     }
 
     companion object {
+        fun workName(projectId: String) = "render_job_$projectId"
+
         const val KEY_PROJECT_ID = "project_id"
         const val KEY_PROGRESS_PERCENT = "progress_percent"
         const val KEY_CURRENT_SCENE = "current_scene"

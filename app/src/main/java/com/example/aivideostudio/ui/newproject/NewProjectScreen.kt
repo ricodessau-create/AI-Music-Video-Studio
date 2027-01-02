@@ -107,9 +107,9 @@ fun NewProjectForm(uiState: NewProjectUiState, onMenu: () -> Unit, createProject
 
     var projectName by rememberSaveable { mutableStateOf("Mein Musikvideo") }
     var visualPrompt by rememberSaveable { mutableStateOf(com.example.aivideostudio.rico.RicoDraft.take()) }
-    var globalVisualStyle by rememberSaveable { mutableStateOf("dark fantasy, cinematic, dramatic lighting, high detail") }
-    var negativePrompt by rememberSaveable { mutableStateOf("low quality, blurry, distorted, deformed, bad anatomy, duplicate, text, watermark, logo") }
-    var selectedSongUri by remember { mutableStateOf<Uri?>(null) }
+    var globalVisualStyle by rememberSaveable { mutableStateOf(com.example.aivideostudio.data.DEFAULT_STYLE) }
+    var negativePrompt by rememberSaveable { mutableStateOf(com.example.aivideostudio.data.DEFAULT_NEGATIVE) }
+    var selectedSongUri by remember { mutableStateOf(com.example.aivideostudio.rico.RicoDraft.takeSong()) }
     var referenceImagePath by rememberSaveable { mutableStateOf<String?>(null) }
     var referencePreview by remember { mutableStateOf(referenceImagePath?.let { decodePreview(it) }) }
     var resolutionExpanded by remember { mutableStateOf(false) }

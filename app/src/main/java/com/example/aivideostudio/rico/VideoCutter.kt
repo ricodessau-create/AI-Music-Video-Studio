@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 @OptIn(UnstableApi::class)
 class VideoCutter(private val context: Context) {
 
-    suspend fun cut(files: List<Uri>, song: Uri?, action: RicoAction, onStatus: (String) -> Unit): List<File> {
+    suspend fun cut(files: List<Uri>, song: Uri?, action: RicoAction, brain: RicoBrain?, notes: List<String>, onStatus: (String) -> Unit): List<File> {
         require(files.isNotEmpty()) { "Füge zuerst Videos hinzu." }
         val music = action.mode == CutMode.MUSIC
         require(!music || song != null) { "Für ein Musikvideo brauche ich noch das Lied." }
@@ -53,16 +53,29 @@ class VideoCutter(private val context: Context) {
                 onStatus("Ich höre mir das Lied an")
                 val track = Levels.sound(context, song!!) ?: error("Im Lied wurde kein Ton gefunden.")
                 val length = min(track.values.size * track.step, action.length?.toDouble() ?: Double.MAX_VALUE)
-                listOf(CutPlan.fillBeats(CutPlan.segments(sources), CutPlan.beatGrid(CutPlan.beats(track), track, length), sources))
+                val rated = rate(CutPlan.segments(sources), files, sources, action.wish, brain, notes, onStatus)
+                // Unpassendes weglassen, solange genug Material bleibt.
+                val good = rated.filter { it.score >= 0.25 }
+                listOf(CutPlan.fillBeats(if (good.size >= 4) good else rated, CutPlan.beatGrid(CutPlan.beats(track), track, length), sources))
             }
-            CutMode.SHORTS -> sources.flatMapIndexed { i, media ->
-                if (media.isImage) emptyList() else CutPlan.highlights(i, media, (action.length ?: 30).toDouble(), action.count)
-            }.sortedByDescending { it.score }.take(action.count).map { listOf(it) }
+            CutMode.SHORTS -> {
+                val found = sources.flatMapIndexed { i, media ->
+                    if (media.isImage) emptyList() else CutPlan.highlights(i, media, (action.length ?: 30).toDouble(), if (brain == null) action.count else action.count * 2)
+                }.sortedByDescending { it.score }.take(action.count * 2)
+                listenFirst(found, files, action, brain, onStatus).take(action.count).map { listOf(it) }
+            }
             CutMode.FOOTAGE -> listOf(
-                CutPlan.pickBest(if (action.removePauses) CutPlan.withoutPauses(sources) else CutPlan.segments(sources), action.length?.toDouble())
+                CutPlan.pickBest(
+                    rate(if (action.removePauses) CutPlan.withoutPauses(sources) else CutPlan.segments(sources), files, sources, action.wish, brain, notes, onStatus)
+                        // Ohne Wunschlänge bleibt alles drin, was halbwegs zum Wunsch passt.
+                        .let { rated -> rated.filter { brain == null || action.length != null || it.score >= 0.4 }.ifEmpty { rated } },
+                    action.length?.toDouble()
+                )
             )
         }.filter { it.isNotEmpty() }
         require(plans.isNotEmpty()) { "In den Aufnahmen habe ich kein brauchbares Material gefunden." }
+        // Das Sprachmodell macht Platz für den Videoschnitt.
+        brain?.sleep()
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
         val title = when (action.mode) { CutMode.MUSIC -> "Musikvideo"; CutMode.SHORTS -> "Short"; CutMode.FOOTAGE -> "Schnitt" }
         val folder = File(context.getExternalFilesDir(null), "rendered_videos").apply { mkdirs() }
@@ -79,6 +92,31 @@ class VideoCutter(private val context: Context) {
             }
             target
         }
+    }
+
+    /** Rico sieht sich die aussichtsreichsten Stücke an und gibt Noten. */
+    private suspend fun rate(clips: List<Clip>, files: List<Uri>, sources: List<Footage>, wish: String, brain: RicoBrain?, notes: List<String>, onStatus: (String) -> Unit): List<Clip> {
+        if (brain == null || wish.isBlank()) return clips
+        val candidates = clips.indices.sortedByDescending { clips[it].score }.take(LOOKS)
+        val scores = HashMap<Int, Double>()
+        candidates.forEachIndexed { i, index ->
+            onStatus("Ich sehe mir Szene ${i + 1} von ${candidates.size} genauer an")
+            val clip = clips[index]
+            val sheet = Levels.sheet(context, files[clip.source], sources[clip.source].isImage, clip.start, clip.duration) ?: return@forEachIndexed
+            Judge.parseRating(brain.look(sheet, Judge.rating(wish, notes)))?.let { scores[index] = it }
+        }
+        return clips.mapIndexed { i, clip -> clip.copy(score = scores[i] ?: clip.score * 0.2) }
+    }
+
+    /** Rico hört in die Abschnitte hinein und ordnet sie. */
+    private suspend fun listenFirst(clips: List<Clip>, files: List<Uri>, action: RicoAction, brain: RicoBrain?, onStatus: (String) -> Unit): List<Clip> {
+        if (brain == null || clips.size < 2) return clips
+        val texts = clips.mapIndexed { i, clip ->
+            onStatus("Ich höre mir Abschnitt ${i + 1} von ${clips.size} an")
+            Levels.wav(context, files[clip.source], clip.start, min(clip.duration, 28.0))?.let { brain.listen(it) }.orEmpty()
+        }
+        onStatus("Ich suche die besten Stellen aus")
+        return Judge.parseOrder(brain.answer(Judge.order(action.wish, texts), 60), clips.size).map { clips[it] }
     }
 
     private suspend fun render(clips: List<Clip>, files: List<Uri>, sources: List<Footage>, song: Uri?, format: String, target: File, onPercent: (Int) -> Unit) {
@@ -153,5 +191,7 @@ class VideoCutter(private val context: Context) {
 
     companion object {
         const val PREFIX = "rico_"
+        /** Jeder Blick dauert auf dem Handy einige Sekunden. */
+        private const val LOOKS = 20
     }
 }

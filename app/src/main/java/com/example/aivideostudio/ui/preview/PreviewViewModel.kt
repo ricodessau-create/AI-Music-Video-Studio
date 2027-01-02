@@ -119,7 +119,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         startRender(projectId, forceRestart = true)
     }
 
-    private fun uniqueWorkNameFor(projectId: String): String = RENDER_TAG_PREFIX + projectId
+    private fun uniqueWorkNameFor(projectId: String): String = RenderWorker.workName(projectId)
 
     private fun clearObserver() {
         val liveData = observedLiveData
@@ -134,9 +134,5 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         super.onCleared()
         clearObserver()
-    }
-
-    companion object {
-        private const val RENDER_TAG_PREFIX = "render_job_"
     }
 }

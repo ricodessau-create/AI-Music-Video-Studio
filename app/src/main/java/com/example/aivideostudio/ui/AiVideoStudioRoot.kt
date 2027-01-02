@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -25,19 +26,28 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.aivideostudio.rico.ReadyUpdate
 import com.example.aivideostudio.rico.RicoScreen
+import com.example.aivideostudio.rico.Updater
 import com.example.aivideostudio.ui.components.AppMark
 import com.example.aivideostudio.ui.components.GradientButton
 import com.example.aivideostudio.ui.editor.SceneEditorScreen
@@ -67,8 +77,27 @@ object AiVideoStudioDestinations {
     fun projectSettingsRoute(projectId: String) = "project_settings/$projectId"
 }
 
+/** Ein geladenes Update wird einmal je Start angeboten. */
+@Composable
+private fun UpdateOffer() {
+    val context = LocalContext.current
+    var update by remember { mutableStateOf<ReadyUpdate?>(null) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!asked) update = Updater.check(context.applicationContext) }
+    val ready = update ?: return
+    val close = { asked = true; update = null }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Version ${ready.version} ist da") },
+        text = { Text("Das Update ist schon geladen. Deine Projekte und Videos bleiben erhalten. Läuft gerade ein Video, lass es vorher fertig werden.") },
+        confirmButton = { TextButton(onClick = { Updater.install(context, ready); close() }) { Text("Installieren") } },
+        dismissButton = { TextButton(onClick = close) { Text("Später") } }
+    )
+}
+
 @Composable
 fun AiVideoStudioRoot() {
+    UpdateOffer()
     val navController: NavHostController = rememberNavController()
     val drawerState: DrawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()

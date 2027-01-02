@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 
 enum class Step(val key: String) {
     ANSWER("answer"), CUT("cut"), CREATE("create"), SPEAK("speak"), VOICE("voice"), FORGET_VOICE("forget_voice"),
+    SCENE("scene"), REDO("redo"), PRODUCE("produce"),
     REMEMBER("remember"), LEARNED("learned"), SERVER("server"), PROJECTS("projects"), VIDEOS("videos")
 }
 
@@ -25,7 +26,10 @@ data class RicoAction(
     val length: Int? = null,
     val format: String? = null,
     val removePauses: Boolean = false,
-    val count: Int = 3
+    val count: Int = 3,
+    /** Worauf es beim Auswählen ankommt. */
+    val wish: String = "",
+    val number: Int = 0
 )
 
 object RicoTalk {
@@ -42,18 +46,27 @@ object RicoTalk {
         append("\nDecide the single next step. Answer with one JSON object and nothing else. \"say\" is your reply in German: short when something starts, as long as useful when you talk or explain.\n")
         append("Steps:\n")
         append("{\"action\":\"answer\",\"say\":\"\"} for normal conversation, questions, advice, or when files are missing\n")
-        append("{\"action\":\"cut\",\"say\":\"\",\"mode\":\"footage|music|shorts\",\"length\":30,\"format\":\"16:9|9:16|1:1\",\"removePauses\":false,\"count\":3} to edit the user's added videos; music needs an added song\n")
+        append("{\"action\":\"cut\",\"say\":\"\",\"mode\":\"footage|music|shorts\",\"wish\":\"\",\"length\":30,\"format\":\"16:9|9:16|1:1\",\"removePauses\":false,\"count\":3} to edit the user's added videos; music needs an added song; wish only if the user says what the clips should show\n")
         append("{\"action\":\"create\",\"say\":\"\",\"text\":\"\"} to generate a new music video for a song on a rented server; text is the full story in English, one paragraph per song part\n")
+        append("{\"action\":\"scene\",\"say\":\"\",\"number\":1,\"text\":\"\"} to rewrite one scene of the open project; text is one English sentence: camera, who, visible action, place\n")
+        append("{\"action\":\"redo\",\"say\":\"\",\"number\":1} to generate one scene of the open project again on the server\n")
+        append("{\"action\":\"produce\",\"say\":\"\"} only if a project is open and the user clearly wants the whole video generated now\n")
         append("{\"action\":\"speak\",\"say\":\"\",\"text\":\"\"} to speak a German text with the user's own cloned voice; write the full text yourself if they only give a topic\n")
         append("{\"action\":\"remember\",\"say\":\"\",\"text\":\"\"} if the user states a lasting taste or rule\n")
         append("{\"action\":\"voice\",\"say\":\"\"} to record the user's own voice, \"forget_voice\" deletes it, \"learned\" shows what you remember, ")
-        append("\"projects\" opens the music video projects, \"videos\" the finished videos, \"server\" the server settings\n")
+        append("\"projects\" opens the music video projects, or with text a project by its name, \"videos\" the finished videos, \"server\" the server settings\n")
         append("Leave out fields the user did not decide.")
         if (notes.isNotEmpty()) append("\nRemembered about the user:\n").append(notes.joinToString("\n") { "- $it" })
     }
 
-    fun state(files: Int, song: Boolean, voice: Boolean): String =
-        "\n\n[App: $files added files, song ${if (song) "added" else "missing"}, own voice ${if (voice) "recorded" else "not recorded"}]"
+    fun state(files: Int, song: Boolean, voice: Boolean, project: String? = null, scenes: List<String> = emptyList()): String = buildString {
+        append("\n\n[App: $files added files, song ${if (song) "added" else "missing"}, own voice ${if (voice) "recorded" else "not recorded"}, ")
+        append(if (project == null) "no project open" else "open project \"$project\" with ${scenes.size} scenes")
+        // Lange Lieder haben viele Szenen; der Platz im Gedächtnis ist begrenzt.
+        val room = if (scenes.isEmpty()) 0 else (3000 / scenes.size).coerceIn(30, 160)
+        scenes.forEachIndexed { i, scene -> append("\n${i + 1}. ").append(scene.replace('\n', ' ').take(room)) }
+        append("]")
+    }
 
     fun parse(answer: String): RicoAction {
         val start = answer.indexOf('{')
@@ -67,15 +80,19 @@ object RicoTalk {
         val say = data.string("say")
         val text = data.string("text")
         val step = Step.entries.firstOrNull { it.key == data.string("action") } ?: Step.ANSWER
-        val needsText = step == Step.SPEAK || step == Step.REMEMBER || step == Step.CREATE
-        if (step == Step.ANSWER || needsText && text.isBlank()) return RicoAction(Step.ANSWER, say.ifBlank { UNCLEAR })
+        val number = data.primitive("number")?.intOrNull ?: 0
+        val needsText = step == Step.SPEAK || step == Step.REMEMBER || step == Step.CREATE || step == Step.SCENE
+        val needsNumber = step == Step.SCENE || step == Step.REDO
+        if (step == Step.ANSWER || needsText && text.isBlank() || needsNumber && number < 1) return RicoAction(Step.ANSWER, say.ifBlank { UNCLEAR })
         return RicoAction(
             step, say, text,
             mode = CutMode.entries.firstOrNull { it.key == data.string("mode") } ?: CutMode.FOOTAGE,
             length = data.primitive("length")?.doubleOrNull?.toInt()?.takeIf { it > 0 }?.coerceAtMost(3600),
             format = data.string("format").takeIf { it in FORMATS },
             removePauses = data.primitive("removePauses")?.booleanOrNull == true,
-            count = data.primitive("count")?.intOrNull?.coerceIn(1, 5) ?: 3
+            count = data.primitive("count")?.intOrNull?.coerceIn(1, 5) ?: 3,
+            wish = data.string("wish"),
+            number = number
         )
     }
 

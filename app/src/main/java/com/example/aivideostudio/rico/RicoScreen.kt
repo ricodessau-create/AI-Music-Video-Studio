@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -60,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -71,7 +74,7 @@ import com.example.aivideostudio.ui.theme.Andromeda
 import java.io.File
 
 @Composable
-fun RicoScreen(onMenu: () -> Unit, onOpen: (String) -> Unit, viewModel: RicoViewModel = viewModel()) {
+fun RicoScreen(onMenu: () -> Unit, onOpen: (String) -> Unit, viewModel: RicoViewModel = viewModel(LocalContext.current as ComponentActivity)) {
     val context = LocalContext.current
     val view = LocalView.current
     val state by viewModel.state.collectAsState()
@@ -110,7 +113,11 @@ fun RicoScreen(onMenu: () -> Unit, onOpen: (String) -> Unit, viewModel: RicoView
             else microphone.launch(Manifest.permission.RECORD_AUDIO)
         },
         onRecordDone = viewModel::finishRecording,
-        onDraft = viewModel::openProject,
+        onDraft = viewModel::createProject,
+        onForm = viewModel::openForm,
+        onProduce = viewModel::produce,
+        onStopProducing = viewModel::stopProducing,
+        onScenes = viewModel::openScenes,
         onPlay = { send(context, it, Intent.ACTION_VIEW) },
         onShare = { send(context, it, Intent.ACTION_SEND) },
         onReport = { report(context, state.entries.filterIsInstance<Entry.Say>().lastOrNull { !it.mine }?.text.orEmpty()) }
@@ -131,7 +138,11 @@ fun RicoContent(
     onStop: () -> Unit,
     onRecord: (Reading) -> Unit,
     onRecordDone: () -> Unit,
-    onDraft: () -> Unit,
+    onDraft: (Entry.Draft) -> Unit,
+    onForm: (Entry.Draft) -> Unit,
+    onProduce: () -> Unit,
+    onStopProducing: () -> Unit,
+    onScenes: () -> Unit,
     onPlay: (File) -> Unit,
     onShare: (File) -> Unit,
     onReport: () -> Unit
@@ -191,9 +202,13 @@ fun RicoContent(
                 when (entry) {
                     is Entry.Say -> Bubble(entry)
                     is Entry.Load -> LoadCard(entry, state.loading, onLoad, onStopLoading)
-                    is Entry.Result -> ResultCard(entry.file, onPlay, onShare)
+                    is Entry.Result -> ResultCard(entry, onPlay, onShare)
                     is Entry.Record -> RecordCard(entry.reading, state, onRecord, onRecordDone)
-                    Entry.Draft -> GradientButton("Projekt mit dieser Geschichte anlegen", onDraft, Modifier.fillMaxWidth())
+                    is Entry.Draft -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GradientButton(if (state.song == null) "Lied hinzufügen" else "Drehbuch anlegen", { if (state.song == null) onSong() else onDraft(entry) }, Modifier.fillMaxWidth(), enabled = free)
+                        OutlinedButton(onClick = { onForm(entry) }, enabled = free, modifier = Modifier.fillMaxWidth()) { Text("Mit Figurenbildern anlegen") }
+                    }
+                    Entry.Project -> state.project?.let { ProjectCard(it, free, onProduce, onStopProducing, onScenes) }
                 }
             }
             item {
@@ -223,9 +238,10 @@ private fun Bubble(entry: Entry.Say) {
 
 @Composable
 private fun LoadCard(entry: Entry.Load, loading: Int?, onLoad: (Pack) -> Unit, onStop: () -> Unit) {
-    Panel(title = if (entry.pack == Pack.TALK) "Rico laden" else "Stimme laden") {
+    Panel(title = when (entry.pack) { Pack.TALK -> "Rico laden"; Pack.SENSES -> "Augen und Ohren laden"; Pack.VOICE -> "Stimme laden" }) {
         Text(
-            if (entry.pack == Pack.TALK) "Damit wir uns richtig unterhalten können, lade ich mich einmal auf dein Handy. Danach brauche ich dafür weder Internet noch Server. Das sind ${entry.size}, am besten im WLAN."
+            if (entry.pack == Pack.SENSES) "Damit sehe ich mir deine Aufnahmen an und höre hinein. Alles bleibt auf deinem Handy. Das sind ${entry.size}, am besten im WLAN."
+            else if (entry.pack == Pack.TALK) "Damit wir uns richtig unterhalten können, lade ich mich einmal auf dein Handy. Danach brauche ich dafür weder Internet noch Server. Das sind ${entry.size}, am besten im WLAN."
             else "Um deine Stimme zu prüfen und damit zu sprechen, brauche ich noch ${entry.size}. Am besten im WLAN."
         )
         if (loading == null) GradientButton("Jetzt laden", { onLoad(entry.pack) }, Modifier.fillMaxWidth())
@@ -240,10 +256,31 @@ private fun LoadCard(entry: Entry.Load, loading: Int?, onLoad: (Pack) -> Unit, o
 }
 
 @Composable
-private fun ResultCard(file: File, onPlay: (File) -> Unit, onShare: (File) -> Unit) {
-    Panel(title = file.nameWithoutExtension.removePrefix(VideoCutter.PREFIX).substringBefore('_')) {
+private fun ProjectCard(project: OpenProject, free: Boolean, onProduce: () -> Unit, onStop: () -> Unit, onScenes: () -> Unit) {
+    var all by rememberSaveable(project.id) { mutableStateOf(false) }
+    Panel(title = project.name) {
+        Hint("${project.done} von ${project.scenes.size} Szenen sind erzeugt.")
+        (if (all) project.scenes else project.scenes.take(4)).forEachIndexed { i, scene ->
+            Text("${i + 1}. ${scene.prompt}", maxLines = if (all) 6 else 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (project.scenes.size > 4) TextButton(onClick = { all = !all }) { Text(if (all) "Weniger zeigen" else "Alle ${project.scenes.size} Szenen zeigen") }
+        if (project.percent != null) {
+            LinearProgressIndicator(progress = { project.percent / 100f }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Hint("${project.percent} % ${project.step}", Modifier.weight(1f))
+                TextButton(onClick = onStop) { Text("Anhalten") }
+            }
+        } else GradientButton("Video erzeugen", onProduce, Modifier.fillMaxWidth(), enabled = free && project.scenes.isNotEmpty())
+        OutlinedButton(onClick = onScenes, modifier = Modifier.fillMaxWidth()) { Text("Szenen bearbeiten") }
+    }
+}
+
+@Composable
+private fun ResultCard(entry: Entry.Result, onPlay: (File) -> Unit, onShare: (File) -> Unit) {
+    val file = entry.file
+    Panel(title = entry.title ?: file.nameWithoutExtension.removePrefix(VideoCutter.PREFIX).substringBefore('_')) {
         Row {
-            GradientButton(if (file.extension == "mp4") "Ansehen" else "Anhören", { onPlay(file) }, icon = Icons.Filled.PlayArrow)
+            GradientButton(if (file.extension == "wav") "Anhören" else "Ansehen", { onPlay(file) }, icon = Icons.Filled.PlayArrow)
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { onShare(file) }) { Text("Teilen") }
         }
@@ -262,7 +299,7 @@ private fun RecordCard(reading: Reading, state: RicoState, onRecord: (Reading) -
 
 private fun send(context: Context, file: File, action: String) {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-    val type = if (file.extension == "mp4") "video/mp4" else "audio/wav"
+    val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "video/*"
     val intent = Intent(action).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply {
         if (action == Intent.ACTION_SEND) { setType(type); putExtra(Intent.EXTRA_STREAM, uri) } else setDataAndType(uri, type)
     }

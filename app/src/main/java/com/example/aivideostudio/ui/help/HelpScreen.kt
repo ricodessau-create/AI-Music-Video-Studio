@@ -14,7 +14,7 @@ import com.example.aivideostudio.ui.components.Panel
 import com.example.aivideostudio.ui.components.StudioScaffold
 
 private val STEPS = listOf(
-    "Mit Rico reden" to "Rico läuft nach dem einmaligen Laden ohne Internet auf deinem Handy. Er schneidet deine Aufnahmen, baut Musikvideos im Takt und Shorts, spricht mit deiner Stimme und schreibt Geschichten für neue Projekte. Neue Videos erzeugt weiterhin der GPU-Server.",
+    "Mit Rico reden" to "Rico läuft nach dem einmaligen Laden ohne Internet auf deinem Handy. Er schneidet deine Aufnahmen nach Wunsch, baut Musikvideos im Takt und Shorts und spricht mit deiner Stimme. Er schreibt auch dein Drehbuch, ändert einzelne Szenen und lässt das Video erzeugen. Neue Videos erzeugt weiterhin der GPU-Server.",
     "1. Server eintragen" to "Unter „Server & Zugang“ Adresse und Token deines GPU-Servers eingeben und die Verbindung testen.",
     "2. Projekt anlegen" to "Song, bis zu vier Figurenbilder und die Beschreibung wählen. Jeder Absatz erzählt den nächsten Teil der Handlung.",
     "3. Figuren und Ort" to "Beschreibe im Drehbuch, wer auf den Bildern zu sehen ist und wo alles spielt. Lass danach mit dem Liedtext das Drehbuch schreiben.",
