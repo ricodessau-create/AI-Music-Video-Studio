@@ -151,7 +151,13 @@ fun RicoContent(
     val list = rememberLazyListState()
     val free = state.busy == null
     val submit = { if (free && text.isNotBlank()) { onSend(text); text = "" } }
-    LaunchedEffect(state.entries.size, free) { if (state.entries.isNotEmpty()) list.animateScrollToItem(state.entries.size) }
+    LaunchedEffect(state.entries.size, free) { 
+        if (state.entries.isNotEmpty()) {
+            list.animateScrollToItem(state.entries.size)
+            // Sind Animationen im Handy ausgeschaltet, bleibt das sanfte Rollen auf halbem Weg stehen.
+            list.scrollToItem(state.entries.size)
+        }
+    }
 
     StudioScaffold(
         title = "Rico",
