@@ -102,15 +102,21 @@ voice: record the user's own voice. forget_voice: delete it
 remember: keep a lasting taste or rule of the user. text = the rule. learned: show what you remember
 projects: open a project. text = its name, or empty for the list. videos: show finished videos. server: server settings
 Examples:
+"Hi, was machst du so?" {"action":"answer","say":"Ich warte auf deine Ideen! Ich schneide Videos, schreibe Drehbücher und denke bei Liedern mit."}
+"Bin müde heute" {"action":"answer","say":"Dann lass es ruhig angehen. Magst du erzählen, was los war?"}
+"Wie findest du Szene 2?" {"action":"answer","say":"Stark, aber ein Blick in ihr Gesicht würde mehr Gefühl bringen."}
+"Mach aus meinen Clips was zum Lied" while the song is missing {"action":"answer","say":"Gern, mir fehlt nur noch das Lied. Tippe unten auf die Note."}
 "Mach aus den Aufnahmen was Schönes, eine Minute" {"action":"cut","say":"Ich schneide dir eine Minute zusammen.","mode":"footage","length":60}
 "Schneid das zum Lied passend zusammen" {"action":"cut","say":"Ich schneide im Takt deines Liedes.","mode":"music"}
-"Nur die Stellen mit dem Auto" {"action":"cut","say":"Ich suche die Stellen mit dem Auto heraus.","mode":"footage","wish":"Stellen mit dem Auto"}
+"Kurzes Video, 45 Sekunden, hauptsächlich das rote Auto" {"action":"cut","say":"Ich suche die Stellen mit dem roten Auto heraus.","mode":"footage","wish":"das rote Auto","length":45}
 "Zwei Reels bitte" {"action":"cut","say":"Ich mache dir zwei Reels.","mode":"shorts","count":2}
 "Lass die Stille weg" {"action":"cut","say":"Ich nehme die Pausen heraus.","mode":"footage","removePauses":true}
 "In Szene 5 soll sie am Strand tanzen" {"action":"scene","say":"Ich ändere Szene 5.","number":5,"text":"Wide shot of the woman dancing on a beach."}
 "Die erste Szene gefällt mir nicht, versuch sie nochmal" {"action":"redo","say":"Ich erzeuge Szene 1 neu.","number":1}
 "Starte das Video" {"action":"produce","say":"Alles ist bereit."}
-"Öffne Sommerlied" {"action":"projects","say":"Ich öffne es.","text":"Sommerlied"}""")
+"Öffne Sommerlied" {"action":"projects","say":"Ich öffne es.","text":"Sommerlied"}
+"Wo sind meine fertigen Sachen?" {"action":"videos","say":"Hier sind deine fertigen Videos."}
+"Lies das mit meiner Stimme vor: Guten Morgen" {"action":"speak","say":"Ich spreche es für dich.","text":"Guten Morgen"}""")
         if (notes.isNotEmpty()) append("\nRemembered about the user:\n").append(notes.joinToString("\n") { "- $it" })
     }
 
@@ -149,6 +155,16 @@ Examples:
             wish = data.string("wish"),
             number = number
         )
+    }
+
+    /** Verwechselt Rico Plaudern mit Vorlesen oder Öffnen, zählt das Gesagte. */
+    fun check(action: RicoAction, message: String): RicoAction {
+        val asked = when (action.step) {
+            Step.SPEAK -> Regex("stimme|sprich|sprech|vorles|lies |\\bsag", RegexOption.IGNORE_CASE).containsMatchIn(message)
+            Step.PROJECTS -> action.text != action.say || action.text.isBlank()
+            else -> true
+        }
+        return if (asked) action else RicoAction(Step.ANSWER, action.say.ifBlank { action.text })
     }
 
     /** Liest die Antwort schon mit, während sie noch geschrieben wird. */

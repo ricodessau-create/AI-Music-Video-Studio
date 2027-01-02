@@ -234,7 +234,7 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
             }
             client.runForText(DirectorWorkflows.write(system + "\n\nChat:\n" + history.joinToString("\n") { (if (it.mine) "User: " else "You: ") + it.text.take(3000) } + appState))
         }
-        return RicoTalk.parse(answer)
+        return RicoTalk.check(RicoTalk.parse(answer), text)
     }
 
     /** Das Gespräch muss abwechselnd geführt sein. */
