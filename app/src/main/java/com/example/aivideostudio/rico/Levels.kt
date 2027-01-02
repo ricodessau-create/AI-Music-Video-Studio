@@ -158,9 +158,12 @@ object Levels {
         ByteArrayOutputStream().also { sheet.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
+    /** Manche Dateien melden keinen Typ, dann zählt die Endung. */
+    fun type(context: Context, uri: Uri): String? = context.contentResolver.getType(uri)
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(uri.lastPathSegment.orEmpty().substringAfterLast('.').lowercase())
+
     suspend fun footage(context: Context, uri: Uri, sound: Boolean, pictures: Boolean, onPart: (Float) -> Unit): Footage = withContext(Dispatchers.Default) {
-        val type = context.contentResolver.getType(uri) ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(uri.lastPathSegment.orEmpty().substringAfterLast('.').lowercase())
-        if (type?.startsWith("image/") == true) return@withContext Footage(0.0, true, null, null, null)
+        if (type(context, uri)?.startsWith("image/") == true) return@withContext Footage(0.0, true, null, null, null)
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
