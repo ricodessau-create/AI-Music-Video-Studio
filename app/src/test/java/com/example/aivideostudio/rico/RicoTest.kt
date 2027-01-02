@@ -93,7 +93,7 @@ class RicoMoreTest {
     }
 
     @Test fun langes_drehbuch_passt_ins_gedaechtnis() {
-        val state = RicoTalk.state(0, true, false, "Saat", List(70) { "Wide shot of Freja at the fjord ".repeat(10) })
+        val state = RicoTalk.project("Saat", List(70) { "Wide shot of Freja at the fjord ".repeat(10) })
         assertTrue(state.length < 3600 && "\n70. " in state)
         assertTrue("no project open" in RicoTalk.state(0, false, false))
     }
@@ -154,5 +154,13 @@ class RicoFillTest {
         assertEquals(RicoAction(Step.CUT, length = 20), cut("Mach ein kurzes Video, 20 Sekunden"))
         assertEquals(RicoAction(Step.CUT), cut("Schneide alles zusammen"))
         assertEquals(60, RicoTalk.check(RicoAction(Step.CUT, length = 60), "nimm 20 Sekunden").length)
+    }
+}
+
+class RicoRecentTest {
+    @Test fun anfang_bleibt_ueber_mehrere_nachrichten_gleich() {
+        assertEquals((1..12).toList(), RicoTalk.recent((1..12).toList()))
+        val starts = (13..40).map { RicoTalk.recent((1..it).toList()).also { kept -> assertTrue(kept.size in 5..12); assertEquals(it, kept.last()) }.first() }
+        assertEquals(listOf(9, 17, 25, 33), starts.distinct())
     }
 }

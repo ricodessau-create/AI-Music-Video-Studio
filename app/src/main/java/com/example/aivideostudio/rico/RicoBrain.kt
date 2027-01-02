@@ -51,6 +51,18 @@ class RicoBrain(private val context: Context) {
     }
 
     /** Fertige Antwort als Text; [onText] bekommt den Zwischenstand. */
+    /** Liest Anleitung und Gespräch schon vor der ersten Nachricht, damit Rico dann gleich antwortet. */
+    suspend fun warm(system: String, history: List<Turn>) {
+        ask(ears = mind?.takeIf { alive(it.process) }?.ears == true, maxTokens = 1, onText = {}) {
+            putJsonArray("messages") {
+                addJsonObject { put("role", "system"); put("content", system) }
+                (history + Turn(true, ".")).forEach { turn ->
+                    addJsonObject { put("role", if (turn.mine) "user" else "assistant"); put("content", turn.text.take(6000)) }
+                }
+            }
+        }
+    }
+
     suspend fun talk(system: String, history: List<Turn>, state: String, onText: (String) -> Unit): String = ask(ears = false, maxTokens = 900, onText = onText) {
         putJsonArray("messages") {
             addJsonObject { put("role", "system"); put("content", system) }
@@ -141,7 +153,9 @@ class RicoBrain(private val context: Context) {
             val key = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             val arguments = listOf(
                 "$libraries/librico_denken.so", "-m", RicoModels.file(context, RicoModels.mind(context)).path,
-                "--host", "127.0.0.1", "--port", "$port", "-c", "6144", "-np", "1", "-t", threads(), "--offline"
+                "--host", "127.0.0.1", "--port", "$port", "-c", "6144", "-np", "1", "-t", threads(), "-tb", readers(),
+                // Ohne --swa-full vergisst das Modell die Anleitung und liest sie vor jeder Antwort neu.
+                "--swa-full", "--cache-ram", "0", "--ctx-checkpoints", "0", "--offline"
             ) + if (ears) listOf("--mmproj", RicoModels.file(context, RicoModels.ears(context)).path) else emptyList()
             val process = start(arguments, mapOf("LLAMA_API_KEY" to key))
             val log = Log(process)
@@ -206,6 +220,14 @@ class RicoBrain(private val context: Context) {
     private companion object {
         fun alive(process: Process) = runCatching { process.exitValue() }.isFailure
         /** Die langsamen Sparkerne würden nur bremsen. */
+        /** Beim Lesen hilft jeder schnelle Kern, beim Schreiben bremst der Arbeitsspeicher. */
+        fun readers(): String {
+            val speeds = (0 until Runtime.getRuntime().availableProcessors()).mapNotNull {
+                runCatching { File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").readText().trim().toInt() }.getOrNull()
+            }
+            val slowest = speeds.minOrNull() ?: return threads()
+            return maxOf(speeds.count { it > slowest }.coerceAtMost(6), threads().toInt()).toString()
+        }
         fun threads() = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4).toString()
 
         val CLIENT = OkHttpClient.Builder().readTimeout(10, TimeUnit.MINUTES).build()

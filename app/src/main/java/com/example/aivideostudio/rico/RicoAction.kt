@@ -120,14 +120,20 @@ Examples:
         if (notes.isNotEmpty()) append("\nRemembered about the user:\n").append(notes.joinToString("\n") { "- $it" })
     }
 
-    fun state(files: Int, song: Boolean, voice: Boolean, project: String? = null, scenes: List<String> = emptyList()): String = buildString {
-        append("\n\n[App: $files added files, song ${if (song) "added" else "missing"}, own voice ${if (voice) "recorded" else "not recorded"}, ")
-        append(if (project == null) "no project open" else "open project \"$project\" with ${scenes.size} scenes")
+    /** Steht hinter der letzten Nachricht, deshalb kurz: Nur das hier muss Rico jedes Mal neu lesen. */
+    fun state(files: Int, song: Boolean, voice: Boolean, project: Boolean = false): String =
+        "\n\n[App: $files added files, song ${if (song) "added" else "missing"}, own voice ${if (voice) "recorded" else "not recorded"}, ${if (project) "a project is open" else "no project open"}]"
+
+    /** Das offene Drehbuch gehört zur Anleitung, die Rico sich zwischen den Nachrichten merkt. */
+    fun project(name: String, scenes: List<String>): String = buildString {
+        append("\n\nOpen project \"$name\" with ${scenes.size} scenes:")
         // Lange Lieder haben viele Szenen; der Platz im Gedächtnis ist begrenzt.
         val room = if (scenes.isEmpty()) 0 else (3000 / scenes.size).coerceIn(30, 160)
         scenes.forEachIndexed { i, scene -> append("\n${i + 1}. ").append(scene.replace('\n', ' ').take(room)) }
-        append("]")
     }
+
+    /** Kürzt lange Gespräche in Blöcken. Fiele mit jeder Nachricht die älteste weg, müsste Rico alles neu lesen. */
+    fun <T> recent(turns: List<T>): List<T> = if (turns.size <= 12) turns else turns.drop((turns.size - 12 + 7) / 8 * 8)
 
     fun parse(answer: String): RicoAction {
         val start = answer.indexOf('{')

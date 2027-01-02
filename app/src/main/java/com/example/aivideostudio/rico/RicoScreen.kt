@@ -87,6 +87,8 @@ fun RicoScreen(onMenu: () -> Unit, onOpen: (String) -> Unit, viewModel: RicoView
         onDispose { view.keepScreenOn = false }
     }
     DisposableEffect(Unit) { onDispose { viewModel.rest() } }
+    // Auch nach Schneiden oder Sprechen, denn dafür musste das Modell Platz machen.
+    LaunchedEffect(state.talkReady, state.busy == null, state.project?.id) { if (state.busy == null) viewModel.warm() }
 
     val videos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { viewModel.addFiles(it) }
     val song = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.setSong(it) }

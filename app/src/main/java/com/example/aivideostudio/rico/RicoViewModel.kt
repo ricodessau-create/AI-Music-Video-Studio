@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -217,12 +218,11 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
         refresh()
         val offline = _state.value.talkReady
         if (!offline && serverUrl().isBlank()) return RicoTalk.local(text)
-        val history = _state.value.entries.filterIsInstance<Entry.Say>().filterNot { it.error }.map { Turn(it.mine, it.text) }
-            .dropWhile { !it.mine }.takeLast(12).dropWhile { !it.mine }
-        val appState = RicoTalk.state(_state.value.files.size, _state.value.song != null, voice.exists(), _state.value.project?.name, _state.value.project?.scenes.orEmpty().map { it.prompt })
-        val system = RicoTalk.system(notes(), offline)
+        val history = history()
+        val appState = RicoTalk.state(_state.value.files.size, _state.value.song != null, voice.exists(), _state.value.project != null)
+        val system = system(offline)
         val answer = if (offline) {
-            brain.talk(system, merge(history), appState) { partial -> RicoTalk.partialSay(partial).takeIf { it.isNotBlank() }?.let(::status) }
+            brain.talk(system, history, appState) { partial -> RicoTalk.partialSay(partial).takeIf { it.isNotBlank() }?.let(::status) }
         } else {
             val url = serverUrl()
             val client = ComfyUiClient(ComfyUiConnectionConfig(url, secret = ComfyUiSettings.loadSecret(context, url)))
@@ -235,6 +235,27 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
             client.runForText(DirectorWorkflows.write(system + "\n\nChat:\n" + history.joinToString("\n") { (if (it.mine) "User: " else "You: ") + it.text.take(3000) } + appState))
         }
         return RicoTalk.check(RicoTalk.parse(answer), text)
+    }
+
+    private fun system(offline: Boolean) = RicoTalk.system(notes(), offline) +
+        _state.value.project?.let { project -> RicoTalk.project(project.name, project.scenes.map { it.prompt }) }.orEmpty()
+
+    private fun history(): List<Turn> = RicoTalk.recent(
+        merge(_state.value.entries.filterIsInstance<Entry.Say>().filterNot { it.error }.map { Turn(it.mine, it.text) }.dropWhile { !it.mine })
+    ).dropWhile { !it.mine }
+
+    private var resting: Job? = null
+    private var warming: Job? = null
+
+    /** Weckt Rico, sobald der Chat offen ist; bis die erste Nachricht getippt ist, hat er meist alles gelesen. */
+    fun warm() {
+        resting?.cancel()
+        if (!_state.value.talkReady || _state.value.busy != null || warming?.isActive == true) return
+        // Endet das Gespräch mit einer eigenen Nachricht, käme sonst zweimal hintereinander dieselbe Seite.
+        val history = history().dropLastWhile { it.mine }
+        warming = viewModelScope.launch {
+            try { brain.warm(system(true), history) } catch (exception: CancellationException) { throw exception } catch (_: Exception) { /* Die nächste Nachricht meldet den Fehler. */ }
+        }
     }
 
     /** Das Gespräch muss abwechselnd geführt sein. */
@@ -481,7 +502,14 @@ class RicoViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Im Hintergrund würde das Modell nur Speicher belegen. */
     fun rest() {
-        if (_state.value.busy == null) brain.sleep()
+        resting?.cancel()
+        resting = viewModelScope.launch {
+            delay(60_000)
+            if (_state.value.busy == null) {
+                warming?.cancel()
+                brain.sleep()
+            }
+        }
     }
 
     override fun onCleared() {
