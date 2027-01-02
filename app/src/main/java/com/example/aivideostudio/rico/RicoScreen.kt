@@ -163,7 +163,7 @@ fun RicoContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (state.files.isNotEmpty() || state.song != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Hint("${state.files.size} Aufnahmen" + if (state.song != null) ", Lied dabei" else "", Modifier.weight(1f))
+                    Hint(listOfNotNull(if (state.files.isEmpty()) null else if (state.files.size == 1) "1 Aufnahme" else "${state.files.size} Aufnahmen", if (state.song != null) "Lied dabei" else null).joinToString(", "), Modifier.weight(1f))
                     TextButton(onClick = onClear, enabled = free) { Text("Entfernen") }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

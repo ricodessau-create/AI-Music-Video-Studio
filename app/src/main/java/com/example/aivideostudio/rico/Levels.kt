@@ -13,6 +13,7 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.webkit.MimeTypeMap
 import java.io.ByteArrayOutputStream
 import java.nio.ByteOrder
 import kotlin.coroutines.coroutineContext
@@ -158,7 +159,8 @@ object Levels {
     }
 
     suspend fun footage(context: Context, uri: Uri, sound: Boolean, pictures: Boolean, onPart: (Float) -> Unit): Footage = withContext(Dispatchers.Default) {
-        if (context.contentResolver.getType(uri)?.startsWith("image/") == true) return@withContext Footage(0.0, true, null, null, null)
+        val type = context.contentResolver.getType(uri) ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(uri.lastPathSegment.orEmpty().substringAfterLast('.').lowercase())
+        if (type?.startsWith("image/") == true) return@withContext Footage(0.0, true, null, null, null)
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)

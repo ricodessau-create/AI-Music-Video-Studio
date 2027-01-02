@@ -22,7 +22,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -64,7 +63,7 @@ class RicoBrain(private val context: Context) {
         }
         putJsonObject("response_format") {
             put("type", "json_object")
-            put("schema", SCHEMA)
+            put("schema", RicoTalk.SCHEMA)
         }
     }
 
@@ -211,22 +210,5 @@ class RicoBrain(private val context: Context) {
 
         val CLIENT = OkHttpClient.Builder().readTimeout(10, TimeUnit.MINUTES).build()
         val PROBE = OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build()
-
-        val SCHEMA = buildJsonObject {
-            put("type", "object")
-            putJsonObject("properties") {
-                putJsonObject("action") { put("type", "string"); putJsonArray("enum") { Step.entries.forEach { add(it.key) } } }
-                putJsonObject("say") { put("type", "string") }
-                putJsonObject("text") { put("type", "string") }
-                putJsonObject("mode") { put("type", "string"); putJsonArray("enum") { CutMode.entries.forEach { add(it.key) } } }
-                putJsonObject("length") { put("type", "integer") }
-                putJsonObject("format") { put("type", "string"); putJsonArray("enum") { listOf("16:9", "9:16", "1:1").forEach { add(it) } } }
-                putJsonObject("removePauses") { put("type", "boolean") }
-                putJsonObject("count") { put("type", "integer") }
-                putJsonObject("wish") { put("type", "string") }
-                putJsonObject("number") { put("type", "integer") }
-            }
-            putJsonArray("required") { add("action"); add("say") }
-        }
     }
 }

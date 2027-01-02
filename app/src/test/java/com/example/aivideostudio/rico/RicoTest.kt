@@ -124,3 +124,11 @@ class RicoMoreTest {
         assertFalse(UpdateList.newer("neu", "1.0"))
     }
 }
+
+class RicoSchemaTest {
+    @Test fun jeder_schritt_hat_seine_pflichtangaben() {
+        val schema = RicoTalk.SCHEMA.toString()
+        Step.entries.forEach { assertTrue(it.key, "{\"const\":\"${it.key}\"}" in schema) }
+        assertTrue("\"required\":[\"action\",\"say\",\"number\",\"text\"]" in schema)
+    }
+}
