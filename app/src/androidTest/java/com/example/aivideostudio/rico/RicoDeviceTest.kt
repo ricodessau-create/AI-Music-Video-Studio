@@ -112,7 +112,7 @@ class RicoDeviceTest {
             val video = asset("a.mp4")
             scenario.onActivity { model.addFiles(listOf(video)); model.send("schneide ein Video mit 5 Sekunden") }
             until("Schnitt im Chat", 120) { model.state.value.entries.any { it is Entry.Result } }
-            Thread.sleep(4000); shot("5-ergebnis")
+            Thread.sleep(3000); shot("5-ergebnis"); assertNotNull("Ansehen sichtbar", device.findObject(By.text("Ansehen")))
             scenario.onActivity { model.openForm(draft) }
             Thread.sleep(2000); shot("6-formular")
         }
